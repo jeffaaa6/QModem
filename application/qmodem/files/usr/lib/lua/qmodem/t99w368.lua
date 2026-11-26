@@ -18,6 +18,211 @@ function M.valid_plmn(s)
     return type(s) == "string" and (#s == 5 or #s == 6) and s:match("^%d+$") ~= nil
 end
 
+function M.strip_apn_oi(apn)
+    local s = trim(apn)
+    s = s:gsub('^"(.*)"$', '%1')
+    s = trim(s)
+    -- 3GPP 核心网常在 APN 后附加 .mncXXX.mccYYY.gprs 运营商标识，拨号时取基础 APN 兼容性最好
+    local stripped = s:gsub("%.[mM][nN][cC]%d+%.[mM][cC][cC]%d+%.[gG][pP][rR][sS]$", "")
+    return stripped
+end
+
+function M.valid_apn(apn)
+    return type(apn) == "string" and #apn >= 1 and #apn <= 63 and apn:match("^[%w%.%-_]+$") ~= nil
+end
+
+local NON_INTERNET_APNS = {
+    ims = true, sos = true, hos = true, xcap = true,
+    emergency = true, mms = true, ut = true, cbs = true,
+    fota = true, supl = true, e911 = true, auto = true,
+}
+
+function M.is_internet_apn(apn)
+    local cleaned = M.strip_apn_oi(apn)
+    if not M.valid_apn(cleaned) then return false end
+    return not NON_INTERNET_APNS[cleaned:lower()]
+end
+
+local function parse_dotted_bytes(text)
+    local nums = {}
+    for part in (text or ""):gmatch("[^%.]+") do
+        if not part:match("^%d+$") then return nil end
+        local n = tonumber(part)
+        if not n or n < 0 or n > 255 then return nil end
+        nums[#nums + 1] = n
+    end
+    return nums
+end
+
+local function detect_cgcontrdp_family(addr)
+    addr = trim(addr)
+    if addr == "" then return nil end
+    -- 标准冒号格式 IPv6（如 2409:8900::1 或 fe80::1）
+    if addr:find(":", 1, true) then
+        if addr:match("^[%x:]+$") and addr:match("[1-9a-fA-F]") then
+            return "ipv6"
+        end
+        return nil
+    end
+    -- 3GPP 点分十进制格式：4/8 段为 IPv4(+掩码)，16/32 段为 IPv6(+掩码)
+    local nums = parse_dotted_bytes(addr)
+    if not nums then return nil end
+    if #nums == 4 or #nums == 8 then
+        if nums[1] == 0 and nums[2] == 0 and nums[3] == 0 and nums[4] == 0 then return nil end
+        return "ipv4"
+    end
+    if #nums == 16 or #nums == 32 then
+        for i = 1, 16 do
+            if nums[i] ~= 0 then return "ipv6" end
+        end
+        return nil
+    end
+    return nil
+end
+
+function M.cgcontrdp(text)
+    local by_cid, order = {}, {}
+    for line in (text or ""):gmatch("[^\r\n]+") do
+        local body = line:match("^%s*%+CGCONTRDP:%s*(.+)$")
+        if body then
+            local v = M.csv(body)
+            local cid = v and tonumber(v[1])
+            local raw_apn = v and v[3] or ""
+            local apn = M.strip_apn_oi(raw_apn)
+            if cid and cid >= 0 and M.valid_apn(apn) then
+                local entry = by_cid[cid]
+                if not entry then
+                    entry = {
+                        cid = cid,
+                        apn = apn,
+                        raw_apn = raw_apn,
+                        has_ipv4 = false,
+                        has_ipv6 = false,
+                    }
+                    by_cid[cid] = entry
+                    order[#order + 1] = entry
+                end
+                local fam = detect_cgcontrdp_family(v[4])
+                if fam == "ipv4" then entry.has_ipv4 = true
+                elseif fam == "ipv6" then entry.has_ipv6 = true end
+            end
+        end
+    end
+
+    local contexts = {}
+    for _, entry in ipairs(order) do
+        if entry.has_ipv4 and entry.has_ipv6 then
+            entry.pdp_type = "ipv4v6"
+        elseif entry.has_ipv4 then
+            entry.pdp_type = "ip"
+        elseif entry.has_ipv6 then
+            entry.pdp_type = "ipv6"
+        else
+            entry.pdp_type = nil
+        end
+        contexts[#contexts + 1] = entry
+    end
+
+    local best = nil
+    for _, entry in ipairs(contexts) do
+        if M.is_internet_apn(entry.apn) then
+            if not best then
+                best = entry
+            else
+                local entry_cid1 = entry.cid == 1
+                local best_cid1 = best.cid == 1
+                if entry_cid1 and not best_cid1 then
+                    best = entry
+                elseif entry_cid1 == best_cid1 then
+                    local entry_has_ip = entry.pdp_type ~= nil
+                    local best_has_ip = best.pdp_type ~= nil
+                    if entry_has_ip and not best_has_ip then
+                        best = entry
+                    elseif entry_has_ip == best_has_ip and entry.cid < best.cid then
+                        best = entry
+                    end
+                end
+            end
+        end
+    end
+
+    if not best then return nil end
+    return {
+        cid = best.cid,
+        apn = best.apn,
+        raw_apn = best.raw_apn,
+        has_ipv4 = best.has_ipv4,
+        has_ipv6 = best.has_ipv6,
+        pdp_type = best.pdp_type,
+        contexts = contexts,
+    }
+end
+
+function M.rewrite_cm_args(argv, detected)
+    local out = {}
+    for i = 1, #argv do out[i] = argv[i] end
+    local meta = { changed = false, apn_source = "user", pdp_source = "user" }
+    if type(detected) ~= "table" or not M.is_internet_apn(detected.apn) then
+        return out, meta
+    end
+
+    local has_v4, has_v6, s_idx, apn_val = false, false, nil, nil
+    local i = 1
+    while i <= #out do
+        local tok = out[i]
+        if tok == "-4" then
+            has_v4 = true
+        elseif tok == "-6" then
+            has_v6 = true
+        elseif tok == "-s" then
+            s_idx = i
+            if i + 1 <= #out and out[i + 1]:sub(1, 1) ~= "-" then
+                apn_val = out[i + 1]
+            end
+        end
+        i = i + 1
+    end
+
+    local effective_apn = apn_val
+    local is_auto_apn = (s_idx == nil) or (apn_val == nil) or (apn_val == "") or (apn_val:lower() == "auto")
+    if is_auto_apn then
+        if s_idx and apn_val ~= nil then
+            out[s_idx + 1] = detected.apn
+        elseif s_idx then
+            table.insert(out, s_idx + 1, detected.apn)
+        else
+            out[#out + 1] = "-s"
+            out[#out + 1] = detected.apn
+        end
+        effective_apn = detected.apn
+        meta.changed = true
+        meta.apn_source = "cgcontrdp"
+        meta.resolved_apn = detected.apn
+    end
+
+    -- 仅在双栈默认模式且实际使用同一默认承载 APN 时，按核心网实际下发协议族对齐，避免与 CID 1 冲突
+    if has_v4 and has_v6 and effective_apn and effective_apn:lower() == detected.apn:lower() then
+        local drop_flag = nil
+        if detected.pdp_type == "ip" then
+            drop_flag = "-6"
+        elseif detected.pdp_type == "ipv6" then
+            drop_flag = "-4"
+        end
+        if drop_flag then
+            local filtered = {}
+            for _, tok in ipairs(out) do
+                if tok ~= drop_flag then filtered[#filtered + 1] = tok end
+            end
+            out = filtered
+            meta.changed = true
+            meta.pdp_source = "cgcontrdp"
+            meta.resolved_pdp = detected.pdp_type
+        end
+    end
+
+    return out, meta
+end
+
 function M.csv(text)
     local values, part, quoted, escaped = {}, {}, false, false
     for i = 1, #text do

@@ -503,6 +503,21 @@ static void publish_ipv4(PROFILE_T *profile, const char *ifname, int up) {
     }
 }
 
+static int ql_select_mtu(const PROFILE_T *profile) {
+    uint32_t mtu = 0;
+
+    if (profile->ipv4.Address && profile->ipv4.Mtu >= 576 && profile->ipv4.Mtu <= 1500) {
+        mtu = profile->ipv4.Mtu;
+    }
+    if (profile->ipv6.Address[0] && profile->ipv6.PrefixLengthIPAddr &&
+        profile->ipv6.Mtu >= 1280 && profile->ipv6.Mtu <= 1500) {
+        if (mtu == 0 || profile->ipv6.Mtu < mtu) {
+            mtu = profile->ipv6.Mtu;
+        }
+    }
+    return (int)mtu;
+}
+
 void udhcpc_start(PROFILE_T *profile) {
     char *ifname = profile->usbnet_adapter;
 
@@ -512,8 +527,11 @@ void udhcpc_start(PROFILE_T *profile) {
         ifname = profile->qmapnet_adapter;
     }
 
-    if (!profile->managed_ipv4 && profile->rawIP && profile->ipv4.Address && profile->ipv4.Mtu) {
-        ql_set_mtu(ifname, (profile->ipv4.Mtu));
+    if (!profile->managed_ipv4 && (profile->rawIP || profile->request_ops == &mbim_request_ops)) {
+        int target_mtu = ql_select_mtu(profile);
+        if (target_mtu > 0) {
+            ql_set_mtu(ifname, target_mtu);
+        }
     }
 
     if (!profile->managed_ipv4 && strcmp(ifname, profile->usbnet_adapter)) {

@@ -97,9 +97,18 @@ void udhcpc_start(PROFILE_T *profile)
     {
         ifname = profile->qmapnet_adapter;
     }
-    if (profile->rawIP && profile->ipv4.Address && profile->ipv4.Mtu)
+    if (profile->rawIP || profile->request_ops == &mbim_request_ops)
     {
-        if_set_mtu(ifname, (profile->ipv4.Mtu));
+        uint32_t target_mtu = 0;
+        if (profile->ipv4.Address && profile->ipv4.Mtu >= 576 && profile->ipv4.Mtu <= 1500)
+            target_mtu = profile->ipv4.Mtu;
+        if (profile->ipv6.Address[0] && profile->ipv6.PrefixLengthIPAddr &&
+            profile->ipv6.Mtu >= 1280 && profile->ipv6.Mtu <= 1500) {
+            if (target_mtu == 0 || profile->ipv6.Mtu < target_mtu)
+                target_mtu = (uint32_t)profile->ipv6.Mtu;
+        }
+        if (target_mtu > 0)
+            if_set_mtu(ifname, (int)target_mtu);
     }
 
     if (strcmp(ifname, profile->usbnet_adapter))

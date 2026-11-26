@@ -17,6 +17,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <ctype.h>
 #include <fcntl.h>
 #include <stddef.h>
@@ -738,6 +739,18 @@ typedef struct {
     UUID_T ContextType;
     UINT32 NwError;
 } MBIM_CONNECT_T;
+
+typedef struct {
+    UINT32 ProviderIdOffset;
+    UINT32 ProviderIdSize;
+    UINT32 ProviderState;
+    UINT32 ProviderNameOffset;
+    UINT32 ProviderNameSize;
+    UINT32 CellularClass;
+    UINT32 Rssi;
+    UINT32 ErrorRate;
+    UINT8 DataBuffer[0];
+} MBIM_PROVIDER_T;
 
 typedef struct {
     UINT32 OnLinkPrefixLength;
@@ -2049,7 +2062,8 @@ static int mbim_ip_config(PROFILE_T *profile, int sessionID) {
 
     if (le32toh(pCmdDone->InformationBufferLength)) {
         UINT8 prefix, *ipv4=NULL, *ipv6=NULL, *gw=NULL, *dns1=NULL, *dns2=NULL;
-        UINT32 mtu = 1500;
+        UINT32 ipv4_mtu = 1500;
+        UINT32 ipv6_mtu = 1500;
         MBIM_IP_CONFIGURATION_INFO_T *pInfo = (MBIM_IP_CONFIGURATION_INFO_T *)pCmdDone->InformationBuffer;
 
         /* IPv4 network configration */
@@ -2067,8 +2081,11 @@ static int mbim_ip_config(PROFILE_T *profile, int sessionID) {
                     dns2 = dns1 + 4;
             }
 
-            if (le32toh(pInfo->IPv4ConfigurationAvailable)&0x8)
-                mtu =  le32toh(pInfo->IPv4Mtu);
+            if (le32toh(pInfo->IPv4ConfigurationAvailable)&0x8) {
+                UINT32 raw_mtu = le32toh(pInfo->IPv4Mtu);
+                if (raw_mtu >= 576 && raw_mtu <= 1500)
+                    ipv4_mtu = raw_mtu;
+            }
 
             if (profile->ipv4.Address != mbim2qmi_ipv4addr(*(uint32_t *)ipv4) || mbim_verbose) {
                 mbim_dump_ipconfig(pInfo, "<");
@@ -2082,7 +2099,10 @@ static int mbim_ip_config(PROFILE_T *profile, int sessionID) {
             	profile->ipv4.DnsPrimary = mbim2qmi_ipv4addr(*(uint32_t *)dns1);
 			if(dns2 != NULL)
             	profile->ipv4.DnsSecondary = mbim2qmi_ipv4addr(*(uint32_t *)dns2);
-            profile->ipv4.Mtu = mbim2qmi_ipv4addr(mtu);
+            /* IPv4Mtu 已按 le32toh 转为宿主字节序整型，直接保存（勿经 mbim2qmi_ipv4addr 反转字节序） */
+            profile->ipv4.Mtu = ipv4_mtu;
+        } else {
+            memset(&profile->ipv4, 0, sizeof(profile->ipv4));
         }
 
         /* IPv6 network configration */
@@ -2101,8 +2121,11 @@ static int mbim_ip_config(PROFILE_T *profile, int sessionID) {
                     dns2 = dns1 + 16;
             }
 
-            if (le32toh(pInfo->IPv6ConfigurationAvailable)&0x8)
-                mtu =  le32toh(pInfo->IPv6Mtu);
+            if (le32toh(pInfo->IPv6ConfigurationAvailable)&0x8) {
+                UINT32 raw_mtu = le32toh(pInfo->IPv6Mtu);
+                if (raw_mtu >= 1280 && raw_mtu <= 1500)
+                    ipv6_mtu = raw_mtu;
+            }
 
             if(ipv6 != NULL)
             	mbim2qmi_ipv6addr(ipv6, profile->ipv6.Address);
@@ -2114,7 +2137,9 @@ static int mbim_ip_config(PROFILE_T *profile, int sessionID) {
             	mbim2qmi_ipv6addr(dns2, profile->ipv6.DnsSecondary);
             profile->ipv6.PrefixLengthIPAddr = prefix;
             profile->ipv6.PrefixLengthGateway = prefix;
-            profile->ipv6.Mtu = mbim2qmi_ipv4addr(mtu);
+            profile->ipv6.Mtu = ipv6_mtu;
+        } else {
+            memset(&profile->ipv6, 0, sizeof(profile->ipv6));
         }
     }
     return err;
@@ -2364,25 +2389,136 @@ static int mbim_get_imsi(char *imsi_buf, size_t buf_len) {
     return 0;
 }
 
-static int GetAPNConfig(PROFILE_T *profile, const char *json_path)
+static int mbim_get_home_provider_name(char *name_buf, size_t buf_len) {
+    MBIM_MESSAGE_HEADER *pRequest = NULL;
+    MBIM_COMMAND_DONE_T *pCmdDone = NULL;
+    int err;
+
+    if (buf_len > 0) {
+        name_buf[0] = '\0';
+    }
+
+    pRequest = compose_basic_connect_command(MBIM_CID_HOME_PROVIDER, MBIM_CID_CMD_TYPE_QUERY, NULL, 0);
+    if (!pRequest) {
+        return -ENOMEM;
+    }
+
+    err = mbim_send_command(pRequest, &pCmdDone, mbim_default_timeout);
+    if (err || !pCmdDone || le32toh(pCmdDone->Status) != MBIM_STATUS_SUCCESS) {
+        mbim_free(pRequest);
+        mbim_free(pCmdDone);
+        return (err != 0) ? err : -1;
+    }
+
+    UINT32 info_len = le32toh(pCmdDone->InformationBufferLength);
+    if (info_len >= sizeof(MBIM_PROVIDER_T)) {
+        MBIM_PROVIDER_T *pInfo = (MBIM_PROVIDER_T *)pCmdDone->InformationBuffer;
+        UINT32 offset = le32toh(pInfo->ProviderNameOffset);
+        UINT32 size = le32toh(pInfo->ProviderNameSize);
+        if (size > 0 && offset >= sizeof(MBIM_PROVIDER_T) &&
+            offset <= info_len && size <= info_len - offset) {
+            wchar2char((const char *)pInfo + offset, size, name_buf, buf_len);
+            mbim_debug("HomeProviderName: %s", name_buf);
+        }
+    }
+
+    mbim_free(pRequest);
+    mbim_free(pCmdDone);
+    return (name_buf[0] != '\0') ? 0 : -1;
+}
+
+static const char *apn_json_get_str(json_object *obj, const char *key) {
+    json_object *val = NULL;
+    if (!obj || !json_object_object_get_ex(obj, key, &val) || !val) {
+        return NULL;
+    }
+    return json_object_get_string(val);
+}
+
+static int apn_type_has_default(const char *type) {
+    const char *p = type;
+    if (!p) return 0;
+    while (*p) {
+        while (*p == ',' || *p == ' ' || *p == '\t') p++;
+        const char *start = p;
+        while (*p && *p != ',' && *p != ' ' && *p != '\t') p++;
+        size_t len = (size_t)(p - start);
+        if (len == 7 && strncasecmp(start, "default", 7) == 0) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static int apn_entry_disabled(json_object *entry) {
+    const char *enabled = apn_json_get_str(entry, "_carrier_enabled");
+    if (!enabled || !enabled[0]) return 0;
+    return (strcasecmp(enabled, "false") == 0 || strcmp(enabled, "0") == 0);
+}
+
+static int apn_mvno_imsi_match(const char *imsi, const char *pattern) {
+    size_t i = 0;
+    if (!imsi || !pattern || !pattern[0]) return 0;
+    while (pattern[i]) {
+        if (!imsi[i]) return 0;
+        if (pattern[i] != 'x' && pattern[i] != 'X' && pattern[i] != imsi[i]) {
+            return 0;
+        }
+        i++;
+    }
+    return 1;
+}
+
+static int apn_entry_mvno_score(json_object *entry, const char *imsi, const char *provider_name) {
+    const char *mvno_type = apn_json_get_str(entry, "_mvno_type");
+    const char *mvno_data = apn_json_get_str(entry, "_mvno_match_data");
+
+    /* 无 _mvno_type 表示主运营商默认条目（MNO），得分 2 */
+    if (!mvno_type || !mvno_type[0]) {
+        return 2;
+    }
+    /* 带 _mvno_type 的虚商条目仅在明确匹配时才参与候选，得分 3；否则跳过避免截胡主运营商 */
+    if (!mvno_data || !mvno_data[0]) {
+        return 0;
+    }
+    if (strcasecmp(mvno_type, "spn") == 0) {
+        if (provider_name && provider_name[0] && strcasecmp(provider_name, mvno_data) == 0) {
+            return 3;
+        }
+        return 0;
+    }
+    if (strcasecmp(mvno_type, "imsi") == 0) {
+        if (apn_mvno_imsi_match(imsi, mvno_data)) {
+            return 3;
+        }
+        return 0;
+    }
+    return 0;
+}
+
+static int select_apn_from_json(const char *json_path,
+                                const char *imsi,
+                                const char *provider_name,
+                                char *apn_out, size_t apn_len,
+                                char *user_out, size_t user_len,
+                                char *pass_out, size_t pass_len,
+                                int *auth_out)
 {
-    mbim_debug("GetAPNConfig");    
-    if (!json_path) return -1;
-    
-    char imsi[32];
-    int result = mbim_get_imsi(imsi, sizeof(imsi));
-    if (result != 0) {
-        mbim_debug("Failed to retrieve IMSI. Error code: %d", result);
+    if (apn_out && apn_len > 0) apn_out[0] = '\0';
+    if (user_out && user_len > 0) user_out[0] = '\0';
+    if (pass_out && pass_len > 0) pass_out[0] = '\0';
+    if (auth_out) *auth_out = MBIMAuthProtocolNone;
+
+    if (!json_path || !imsi || strlen(imsi) < 6) {
         return -1;
     }
-    mbim_debug("Successfully retrieved IMSI: %s", imsi);
+
     char sim_mcc[4] = {0};
     char sim_mnc3[4] = {0};
     char sim_mnc2[3] = {0};
-
-    strncpy(sim_mcc, imsi, 3);
-    strncpy(sim_mnc3, imsi + 3, 3);
-    strncpy(sim_mnc2, imsi + 3, 2);
+    memcpy(sim_mcc, imsi, 3);
+    memcpy(sim_mnc3, imsi + 3, 3);
+    memcpy(sim_mnc2, imsi + 3, 2);
 
     FILE *fp = fopen(json_path, "r");
     if (!fp) {
@@ -2390,111 +2526,208 @@ static int GetAPNConfig(PROFILE_T *profile, const char *json_path)
         return -1;
     }
 
-    fseek(fp, 0, SEEK_END);
+    if (fseek(fp, 0, SEEK_END) != 0) {
+        fclose(fp);
+        return -1;
+    }
     long size = ftell(fp);
-    fseek(fp, 0, SEEK_SET);
+    if (size <= 0 || size > 16 * 1024 * 1024 || fseek(fp, 0, SEEK_SET) != 0) {
+        fclose(fp);
+        return -1;
+    }
 
-    char *buffer = malloc(size + 1);
-    if (!buffer) { fclose(fp); return -1; }
+    char *buffer = (char *)malloc((size_t)size + 1);
+    if (!buffer) {
+        fclose(fp);
+        return -1;
+    }
 
-    fread(buffer, 1, size, fp);
-    buffer[size] = 0;
+    size_t read_len = fread(buffer, 1, (size_t)size, fp);
+    buffer[read_len] = '\0';
     fclose(fp);
 
     json_object *root = json_tokener_parse(buffer);
     free(buffer);
     if (!root) return -1;
 
-    json_object *apns_obj;
-    if (!json_object_object_get_ex(root, "apns", &apns_obj)) { json_object_put(root); return -1; }
-
-    json_object *apn_array;
-    if (!json_object_object_get_ex(apns_obj, "apn", &apn_array)) { json_object_put(root); return -1; }
-
-    int array_len = json_object_array_length(apn_array);
-    json_object *best_entry = NULL;
-
-    for (int i = 0; i < array_len; i++) {
-        json_object *entry = json_object_array_get_idx(apn_array, i);
-        const char *mcc = json_object_get_string(json_object_object_get(entry, "_mcc"));
-        const char *mnc = json_object_get_string(json_object_object_get(entry, "_mnc"));
-        const char *type = json_object_get_string(json_object_object_get(entry, "_type"));
-
-        if (!mcc || !mnc || !type) continue;
-
-        if (strcmp(mcc, sim_mcc) == 0 && strcmp(mnc, sim_mnc3) == 0 &&
-            strstr(type, "default")) {
-            best_entry = entry;
-            break;
-        }
+    json_object *apns_obj = NULL;
+    if (!json_object_object_get_ex(root, "apns", &apns_obj) || !apns_obj) {
+        json_object_put(root);
+        return -1;
     }
-    if (!best_entry) {
-        for (int i = 0; i < array_len; i++) {
+
+    json_object *apn_array = NULL;
+    if (!json_object_object_get_ex(apns_obj, "apn", &apn_array) || !apn_array) {
+        json_object_put(root);
+        return -1;
+    }
+
+    size_t array_len = (size_t)json_object_array_length(apn_array);
+    json_object *best_entry = NULL;
+    int best_score = 0;
+
+    /* 两轮匹配：第 0 轮严格匹配 3 位 MNC，第 1 轮严格匹配 2 位 MNC，避免前缀误匹配 */
+    for (int pass = 0; pass < 2 && !best_entry; pass++) {
+        for (size_t i = 0; i < array_len; i++) {
             json_object *entry = json_object_array_get_idx(apn_array, i);
-            const char *mcc = json_object_get_string(json_object_object_get(entry, "_mcc"));
-            const char *mnc = json_object_get_string(json_object_object_get(entry, "_mnc"));
-            const char *type = json_object_get_string(json_object_object_get(entry, "_type"));
+            const char *mcc = apn_json_get_str(entry, "_mcc");
+            const char *mnc = apn_json_get_str(entry, "_mnc");
+            const char *type = apn_json_get_str(entry, "_type");
+            const char *apn = apn_json_get_str(entry, "_apn");
 
-            if (!mcc || !mnc || !type) continue;
+            if (!mcc || !mnc || !type || !apn || !apn[0]) continue;
+            if (apn_entry_disabled(entry)) continue;
+            if (strcmp(mcc, sim_mcc) != 0) continue;
 
-            if (strcmp(mcc, sim_mcc) == 0 && strlen(mnc) >= 2 &&
-                strncmp(mnc, sim_mnc2, 2) == 0 &&
-                strstr(type, "default")) {
+            if (pass == 0) {
+                if (strcmp(mnc, sim_mnc3) != 0) continue;
+            } else {
+                if (strlen(mnc) != 2 || strcmp(mnc, sim_mnc2) != 0) continue;
+            }
+
+            if (!apn_type_has_default(type)) continue;
+
+            int score = apn_entry_mvno_score(entry, imsi, provider_name);
+            if (score > best_score) {
+                best_score = score;
                 best_entry = entry;
-                break;
+                if (best_score == 3) break;
             }
         }
     }
-    if (!best_entry) {
-        mbim_debug("Failed to resolve APN");
-    }
 
+    int ret = -1;
     if (best_entry) {
-        const char *apn = json_object_get_string(json_object_object_get(best_entry, "_apn"));
-        const char *user = json_object_get_string(json_object_object_get(best_entry, "_user"));
-        const char *pass = json_object_get_string(json_object_object_get(best_entry, "_password"));
+        const char *apn = apn_json_get_str(best_entry, "_apn");
+        const char *user = apn_json_get_str(best_entry, "_user");
+        const char *pass = apn_json_get_str(best_entry, "_password");
+        const char *authtype = apn_json_get_str(best_entry, "_authtype");
 
-        if (apn && strlen(apn) > 0) profile->apn = strdup(apn);
-        if (user) profile->user = strdup(user);
-        if (pass) profile->password = strdup(pass);
-        mbim_debug("Select APN: %s",profile->apn);
+        if (apn && apn[0] && apn_out && apn_len > 0) {
+            snprintf(apn_out, apn_len, "%s", apn);
+            ret = 0;
+        }
+        if (user && user[0] && user_out && user_len > 0) {
+            snprintf(user_out, user_len, "%s", user);
+        }
+        if (pass && pass[0] && pass_out && pass_len > 0) {
+            snprintf(pass_out, pass_len, "%s", pass);
+        }
+        if (auth_out && user && user[0] && authtype && authtype[0]) {
+            int code = atoi(authtype);
+            if (code == 1) *auth_out = MBIMAuthProtocolPap;
+            else if (code == 2) *auth_out = MBIMAuthProtocolChap;
+        }
     }
 
     json_object_put(root);
+    return ret;
+}
+
+static char mbim_auto_apn[128];
+static char mbim_auto_user[128];
+static char mbim_auto_passwd[128];
+static int mbim_auto_auth = MBIMAuthProtocolNone;
+
+static int GetAPNConfig(const char *json_path)
+{
+    mbim_debug("GetAPNConfig");
+    mbim_auto_apn[0] = '\0';
+    mbim_auto_user[0] = '\0';
+    mbim_auto_passwd[0] = '\0';
+    mbim_auto_auth = MBIMAuthProtocolNone;
+
+    if (!json_path) return -1;
+
+    char imsi[32];
+    int result = mbim_get_imsi(imsi, sizeof(imsi));
+    if (result != 0) {
+        mbim_debug("Failed to retrieve IMSI. Error code: %d", result);
+        return -1;
+    }
+
+    char provider_name[64];
+    provider_name[0] = '\0';
+    mbim_get_home_provider_name(provider_name, sizeof(provider_name));
+
+    if (select_apn_from_json(json_path, imsi, provider_name,
+                             mbim_auto_apn, sizeof(mbim_auto_apn),
+                             mbim_auto_user, sizeof(mbim_auto_user),
+                             mbim_auto_passwd, sizeof(mbim_auto_passwd),
+                             &mbim_auto_auth) != 0) {
+        mbim_debug("Failed to resolve APN from %s, will use empty APN", json_path);
+        return -1;
+    }
+
+    mbim_debug("Select APN: %s", mbim_auto_apn);
     return 0;
+}
+
+static int mbim_connect_with_fallback(const PROFILE_T *profile) {
+    int retval;
+    int primary_iptype = MBIMContextIPTypeDefault;
+
+    if (profile->enable_ipv4 && profile->enable_ipv6)
+        primary_iptype = MBIMContextIPTypeIPv4v6;
+    else if (profile->enable_ipv4)
+        primary_iptype = MBIMContextIPTypeIPv4;
+    else if (profile->enable_ipv6)
+        primary_iptype = MBIMContextIPTypeIPv6;
+
+    mbim_iptype = primary_iptype;
+    retval = mbim_set_connect(1, mbim_sessionID);
+
+    /* 双栈被纯 IPv4 运营商/漫游链路拒绝时，自动平滑回落纯 IPv4 */
+    if (retval && profile->enable_ipv4 && profile->enable_ipv6) {
+        mbim_debug("MBIM connect with IPv4v6 failed (err=%d), falling back to IPv4", retval);
+        mbim_iptype = MBIMContextIPTypeIPv4;
+        retval = mbim_set_connect(1, mbim_sessionID);
+    }
+
+    return retval;
 }
 
 static int requestSetupDataCall(PROFILE_T *profile, int curIpFamily) {
     int retval;
+    int is_auto_apn = (!profile->apn || !profile->apn[0] || strcasecmp(profile->apn, "auto") == 0);
 
     (void)curIpFamily;
-    if (strcmp(profile->apn, "auto") == 0)
-    {
+    mbim_apn = NULL;
+    mbim_user = NULL;
+    mbim_passwd = NULL;
+    mbim_auth = MBIMAuthProtocolNone;
+
+    if (is_auto_apn) {
         mbim_debug("No APN is set, start automatic selection");
-        GetAPNConfig(profile, "/usr/share/qmodem/apns.json");
-    }else {
+        if (GetAPNConfig("/usr/share/qmodem/apns.json") == 0 && mbim_auto_apn[0]) {
+            mbim_apn = mbim_auto_apn;
+            if (mbim_auto_user[0]) mbim_user = mbim_auto_user;
+            if (mbim_auto_passwd[0]) mbim_passwd = mbim_auto_passwd;
+            mbim_auth = mbim_auto_auth;
+        } else {
+            /* 未匹配到数据库条目时传空 APN 交由基带使用网络默认承载，绝不发字面量 "auto" */
+            mbim_apn = "";
+        }
+    } else {
         mbim_debug("Use the APN set by the user");
-    }
-    if (profile->apn)
         mbim_apn = profile->apn;
-    if (profile->user)
-        mbim_user = profile->user;
-    if (profile->password)
-        mbim_passwd = profile->password;
-    if (profile->auth)
-        mbim_auth = profile->auth;
-    if (profile->enable_ipv4)
-        mbim_iptype = MBIMContextIPTypeIPv4;
-    if (profile->enable_ipv6)
-        mbim_iptype = MBIMContextIPTypeIPv6;
-    if (profile->enable_ipv4 && profile->enable_ipv6)
-        mbim_iptype = MBIMContextIPTypeIPv4AndIPv6;
+        if (profile->user) mbim_user = profile->user;
+        if (profile->password) mbim_passwd = profile->password;
+        if (profile->auth) mbim_auth = profile->auth;
+    }
 
-    retval = mbim_set_connect(1, mbim_sessionID);
-    if (retval)
-        goto exit;
+    retval = mbim_connect_with_fallback(profile);
 
-exit:
+    /* 若自动查表 APN 激活失败，最终兜底使用空 APN 让基带按网络默认配置激活 */
+    if (retval && is_auto_apn && mbim_apn && mbim_apn[0]) {
+        mbim_debug("MBIM connect with auto APN '%s' failed (err=%d), retrying with empty APN", mbim_apn, retval);
+        mbim_apn = "";
+        mbim_user = NULL;
+        mbim_passwd = NULL;
+        mbim_auth = MBIMAuthProtocolNone;
+        retval = mbim_connect_with_fallback(profile);
+    }
+
     return retval;
 }
 

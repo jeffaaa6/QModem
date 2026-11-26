@@ -140,4 +140,66 @@ assert_eq(sel_ok, false, "manual rejected returns false")
 assert_eq(sel_res.recovered, true, "manual rejected auto-recovers")
 assert_eq(table.concat(log, "|"), 'pause|prepare|AT+COPS=1,2,"46000"|save:auto|AT+COPS=0,0|resume', "rollback sequence exact")
 
+-- 7. AT+CGCONTRDP 自动 APN/PDP 解析与命令行参数改写校验
+assert_eq(M.strip_apn_oi('"example.apn.mnc005.mcc525.gprs"'), "example.apn", "strip_apn_oi strips 3GPP OI")
+assert_eq(M.strip_apn_oi("mobile.three.com.hk"), "mobile.three.com.hk", "strip_apn_oi preserves normal fqdn")
+assert_eq(M.is_internet_apn("ims"), false, "is_internet_apn filters ims")
+assert_eq(M.is_internet_apn("SOS"), false, "is_internet_apn filters sos")
+assert_eq(M.is_internet_apn("auto"), false, "is_internet_apn filters auto")
+assert_eq(M.is_internet_apn("cmnet"), true, "is_internet_apn accepts cmnet")
+
+-- 7.1 纯 IPv4 默认承载 + IMS 承载混合（过滤 IMS，优先 CID 1）
+local cg_v4 = table.concat({
+    '+CGCONTRDP: 1,5,"net.mnc005.mcc525.gprs","10.42.13.234.255.255.255.252","10.42.13.233","8.8.8.8","1.1.1.1"',
+    '+CGCONTRDP: 2,6,"ims","fe80::1","","",""',
+    'OK'
+}, "\r\n")
+local det_v4 = M.cgcontrdp(cg_v4)
+assert_eq(det_v4 ~= nil, true, "cgcontrdp v4 detected")
+assert_eq(det_v4.cid, 1, "cgcontrdp v4 cid")
+assert_eq(det_v4.apn, "net", "cgcontrdp v4 stripped apn")
+assert_eq(det_v4.has_ipv4, true, "cgcontrdp v4 has_ipv4")
+assert_eq(det_v4.has_ipv6, false, "cgcontrdp v4 has_ipv6")
+assert_eq(det_v4.pdp_type, "ip", "cgcontrdp v4 pdp_type")
+
+-- 7.2 双栈（两行同 CID，覆盖冒号 IPv6 与 3GPP 16段点分 IPv6）
+local cg_dual = table.concat({
+    '+CGCONTRDP: 1,5,"cmnet","10.10.0.2.255.255.255.0","10.10.0.1","223.5.5.5",""',
+    '+CGCONTRDP: 1,5,"cmnet","2409:8900:1234::1","fe80::1","2409:8000::1",""',
+    'OK'
+}, "\r\n")
+local det_dual = M.cgcontrdp(cg_dual)
+assert_eq(det_dual.apn, "cmnet", "cgcontrdp dual apn")
+assert_eq(det_dual.pdp_type, "ipv4v6", "cgcontrdp dual pdp_type")
+
+local cg_v6_dotted = '+CGCONTRDP: 3,7,"v6only","36.9.137.0.0.1.0.2.0.0.0.0.0.0.0.1","0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0"\r\nOK\r\n'
+local det_v6 = M.cgcontrdp(cg_v6_dotted)
+assert_eq(det_v6.cid, 3, "cgcontrdp dotted v6 cid")
+assert_eq(det_v6.apn, "v6only", "cgcontrdp dotted v6 apn")
+assert_eq(det_v6.pdp_type, "ipv6", "cgcontrdp dotted v6 pdp_type")
+
+assert_eq(M.cgcontrdp("\r\nOK\r\n"), nil, "cgcontrdp empty returns nil")
+assert_eq(M.cgcontrdp('+CGCONTRDP: 2,6,"ims","fe80::1"\r\nOK\r\n'), nil, "cgcontrdp only ims returns nil")
+
+-- 7.3 参数改写：自动 APN + 双栈 -> 纯 IPv4 对齐
+local rw1, meta1 = M.rewrite_cm_args({ "quectel-CM-M", "-4", "-6", "-s", "auto", "-i", "wwan0", "-d", "-M", "10" }, det_v4)
+assert_eq(table.concat(rw1, " "), "quectel-CM-M -4 -s net -i wwan0 -d -M 10", "rewrite auto+dual to detected v4")
+assert_eq(meta1.apn_source, "cgcontrdp", "rewrite meta1 apn_source")
+assert_eq(meta1.pdp_source, "cgcontrdp", "rewrite meta1 pdp_source")
+
+-- 7.4 参数改写：自动 APN + 双栈默认承载 -> 替换 APN 且保持双栈
+local rw2, meta2 = M.rewrite_cm_args({ "quectel-CM-M", "-4", "-6", "-s", "auto", "-i", "wwan0" }, det_dual)
+assert_eq(table.concat(rw2, " "), "quectel-CM-M -4 -6 -s cmnet -i wwan0", "rewrite auto+dual keeps dual")
+assert_eq(meta2.pdp_source, "user", "rewrite meta2 keeps dual")
+
+-- 7.5 参数改写：用户手动填自定义 APN -> 100% 尊重用户参数，不改 APN 也不降单栈
+local rw3, meta3 = M.rewrite_cm_args({ "quectel-CM-M", "-4", "-6", "-s", "custom.priv", "-i", "wwan0" }, det_v4)
+assert_eq(table.concat(rw3, " "), "quectel-CM-M -4 -6 -s custom.priv -i wwan0", "rewrite respects user custom apn")
+assert_eq(meta3.changed, false, "rewrite meta3 unchanged")
+
+-- 7.6 参数改写：未传 -s 且单栈 -4 -> 仅追加检测 APN
+local rw4, meta4 = M.rewrite_cm_args({ "quectel-CM-M", "-4", "-i", "wwan0" }, det_v4)
+assert_eq(table.concat(rw4, " "), "quectel-CM-M -4 -i wwan0 -s net", "rewrite appends missing -s")
+assert_eq(meta4.apn_source, "cgcontrdp", "rewrite meta4 apn_source")
+
 print(string.format("t99w368 unit tests passed (%d assertions)", passed))

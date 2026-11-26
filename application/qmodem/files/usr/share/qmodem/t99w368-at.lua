@@ -56,7 +56,8 @@ pcall(function()
         COPS = true, CEREG = true, C5GREG = true, CPIN = true, CFUN = true,
         DEBUG = true, TEMP = true, CSQ = true, ATI = true, CIMI = true,
         CNUM = true, ICCID = true, PCVOLT = true, SLMODE = true,
-        BAND_PREF = true, SYSCONFIG = true, USBSWITCH = true, PCIEMODE = true
+        BAND_PREF = true, SYSCONFIG = true, USBSWITCH = true, PCIEMODE = true,
+        CGCONTRDP = true
     }
     if not known[token] then token = 'OTHER' end
     counters.by_command[token] = (counters.by_command[token] or 0) + 1

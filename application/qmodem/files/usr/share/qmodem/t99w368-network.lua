@@ -277,6 +277,26 @@ local function gate(cfg)
     return core.policy(false, fresh(r, 30) and r.registration or nil)
 end
 
+local function resolve_dial(cfg)
+    if not fs.access(cfg.port) then return nil end
+    local detected = nil
+    for attempt = 1, 2 do
+        local response = at(cfg, "AT+CGCONTRDP", 3)
+        detected = core.cgcontrdp(response)
+        if detected then break end
+        if attempt < 2 then nx.nanosleep(1) end
+    end
+    local summary = {
+        timestamp = os.time(),
+        detected = detected ~= nil,
+        cid = detected and detected.cid or nil,
+        pdp_type = detected and detected.pdp_type or nil,
+        source = detected and "cgcontrdp" or "none"
+    }
+    pcall(write_json, path(cfg, "dial-auto.json"), summary)
+    return detected
+end
+
 local function save_selection(cfg, mode, plmn)
     local cursor = uci.cursor()
     cursor:set("qmodem", cfg.id, "operator_mode", mode)
@@ -499,6 +519,15 @@ local function main()
         if #cm_processes(cfg) > 0 then stop_locked(cfg) end
         if not gate(cfg) then os.exit(3) end
         return { ok = true }
+    elseif action == "resolve-dial" then
+        local detected = resolve_dial(cfg)
+        if detected and core.is_internet_apn(detected.apn) then
+            io.write("apn=" .. detected.apn .. "\n")
+            if detected.pdp_type == "ip" or detected.pdp_type == "ipv6" or detected.pdp_type == "ipv4v6" then
+                io.write("pdp=" .. detected.pdp_type .. "\n")
+            end
+        end
+        return nil
     elseif action == "check" then check(cfg); return { ok = true }
     elseif action == "stop-locked" then stop_locked(cfg); return { ok = true }
     elseif action == "stop-data" then stop_data(cfg); return { ok = true }

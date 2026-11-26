@@ -771,9 +771,8 @@ static int quectel_CM(PROFILE_T *profile)
         profile->request_ops = &mbim_request_ops;
         profile->qmi_ops = &mbim_dev_ops;
         if (!profile->apn || !profile->apn[0]) {
-            //see FAE-51804  FAE-59811
-            dbg_time("When MBIM mode, must specify APN with '-s', or setup data call may fail!");
-            exit(-404); //if no such issue on your side, please comment this
+            dbg_time("MBIM mode without explicit '-s', using automatic APN selection");
+            profile->apn = "auto";
         }
         ret = qmi_main(profile);
     }
