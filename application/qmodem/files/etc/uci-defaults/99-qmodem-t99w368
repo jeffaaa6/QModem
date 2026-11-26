@@ -1,0 +1,5 @@
+#!/bin/sh
+# 启用 T99W368 漫游门禁/选网守护与 ubus-at-daemon 单读取者服务
+[ ! -x /etc/init.d/qmodem_t99w368 ] || /etc/init.d/qmodem_t99w368 enable
+[ ! -x /etc/init.d/ubus-at-daemon ] || /etc/init.d/ubus-at-daemon enable
+exit 0

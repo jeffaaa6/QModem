@@ -596,6 +596,18 @@
 				"查询网络及载波信息 > AT^DEBUG?": "AT^DEBUG?"
 			},
 			{
+				"查询载波聚合信息 > AT^CA_INFO?": "AT^CA_INFO?"
+			},
+			{
+				"查询系统配置与漫游状态 > AT^SYSCONFIG?": "AT^SYSCONFIG?"
+			},
+			{
+				"查询网络制式偏好 > AT+SLMODE?": "AT+SLMODE?"
+			},
+			{
+				"查询锁频段状态 > AT+BAND_PREF?": "AT+BAND_PREF?"
+			},
+			{
 				"获取模组温度 > AT^TEMP?": "AT^TEMP?"
 			},
 			{

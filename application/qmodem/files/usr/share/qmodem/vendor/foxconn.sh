@@ -8,6 +8,7 @@ source "${QMODEM_HOME:-/usr/share/qmodem}/cmds/foxconn.sh"
 debug_subject="foxconn_ctrl"
 
 name=$(uci -q get qmodem.$config_section.name)
+modem_model="$name"
 case "$name" in
     "t99w640")
         at_pre="AT+"
@@ -224,6 +225,21 @@ get_lockband(){
     json_close_object
 }
 
+foxconn_parse_cpin()
+{
+    local response="$1" status
+    status=$(printf '%s' "$response" | tr -d '\r' | sed -n 's/^[[:space:]]*+CPIN:[[:space:]]*//p' | head -n 1 | sed 's/[[:space:]]*$//')
+    if [ -n "$status" ]; then
+        printf '%s\n' "$status" | tr 'A-Z' 'a-z'
+        return
+    fi
+    case "$response" in
+        *AT_BUSY*) printf 'busy\n' ;;
+        *'+CME ERROR:'*) printf '%s' "$response" | tr -d '\r' | sed -n '/+CME ERROR:/p' | head -n 1 ;;
+        *) printf 'unknown\n' ;;
+    esac
+}
+
 sim_info()
 {
     class="SIM Information"
@@ -233,11 +249,14 @@ sim_info()
     
     sim_slot=$(cmd_switch_slot_query "$at_port" "$at_pre" | grep ENABLE|grep -o 'SIM[0-9]*')
 
-    #SIM Status（SIM状态）
-    sim_status=$(cmd_cpin_query "$at_port" | grep "+CPIN:")
-    sim_status=${sim_status:7:-1}
-    #lowercase
-    sim_status=$(echo $sim_status | tr  A-Z a-z)
+    #SIM Status（SIM状态）：对偶发空读/busy 做 3 次有界重试
+    local sim_attempt=0
+    while [ "$sim_attempt" -lt 3 ]; do
+        sim_status=$(foxconn_parse_cpin "$(cmd_cpin_query "$at_port")")
+        case "$sim_status" in unknown|busy) ;; *) break ;; esac
+        sim_attempt=$((sim_attempt + 1))
+        [ "$sim_attempt" -ge 3 ] || sleep 1
+    done
 
     if [ "$sim_status" != "ready" ]; then
         return
@@ -420,14 +439,20 @@ get_lockband_nr()
 }
 
 set_lockband_nr(){
-    #lock_band=$(echo $lock_band | tr ',' ':')
+    # Foxconn AT+BAND_PREF 多频段需使用冒号分隔（如 1:3），同时兼容 NR_NSA / NR_SA 分组名
+    lock_band=$(printf '%s' "$lock_band" | tr ',' ':')
     case "$band_class" in
         "UMTS") 
-        lock_band=$(echo $lock_band)
             res=$(cmd_band_pref_lock "$at_port" "$at_pre" WCDMA "$lock_band")
             ;;
         "LTE") 
             res=$(cmd_band_pref_lock "$at_port" "$at_pre" LTE "$lock_band")
+            ;;
+        "NR_NSA")
+            res=$(cmd_band_pref_lock "$at_port" "$at_pre" NR5G_NSA "$lock_band")
+            ;;
+        "NR_SA")
+            res=$(cmd_band_pref_lock "$at_port" "$at_pre" NR5G_SA "$lock_band")
             ;;
         "NR")
             res=$(cmd_band_pref_lock "$at_port" "$at_pre" NR5G "$lock_band")
@@ -456,6 +481,12 @@ set_lockband()
 }
 
 _get_voltage(){
+    # T99W368 GC.002 固件不支持继承自 Sierra 的 AT!PCVOLT? 查询，直接跳过避免报错
+    case "${revision:-}" in
+        FDE.F0.3.0.1.1.GC.002*)
+            [ "${modem_model:-}" = "t99w368" ] && return
+            ;;
+    esac
     voltage=$(cmd_pcvolt_query "$at_port" | grep -o 'Power supply voltage: [0-9]* mV'|grep -o '[0-9]*' )
     [ -n "$voltage" ] && {
         add_plain_info_entry "voltage" "$voltage mV" "Voltage" 
@@ -640,3 +671,9 @@ cell_info(){
         ;;
     esac
 }
+
+# T99W368 使用统一 LTE+NR / 多载波 CA 诊断与真实 MBIM 连接状态展示
+if [ "${modem_model:-}" = "t99w368" ] && [ -z "${QMODEM_TEST_MODE:-}" ] &&
+   [ -f "${QMODEM_HOME:-/usr/share/qmodem}/t99w368-display.sh" ] && [ -c "${at_port:-}" ]; then
+    . "${QMODEM_HOME:-/usr/share/qmodem}/t99w368-display.sh"
+fi

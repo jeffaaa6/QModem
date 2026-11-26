@@ -90,10 +90,42 @@ qmodem_record_testcase_file()
     > "$file" 2>/dev/null || rm -f "$file"
 }
 
+qmodem_t99_port()
+{
+  local canonical target cfg p
+  [ -z "${QMODEM_TEST_MODE:-}" ] || return 1
+  [ -f "${QMODEM_HOME:-/usr/share/qmodem}/t99w368-at.lua" ] || return 1
+  canonical=$(readlink -f "$1" 2>/dev/null || printf '%s' "$1")
+  [ -n "$canonical" ] && [ -c "$canonical" ] || return 1
+  if [ -e /dev/t99w368-at ]; then
+    target=$(readlink -f /dev/t99w368-at 2>/dev/null)
+    [ "$canonical" = "$target" ] && return 0
+  fi
+  cfg="${config_section:-${modem_config:-}}"
+  if [ -n "$cfg" ] && [ "$(uci -q get "qmodem.${cfg}.name" 2>/dev/null)" = "t99w368" ]; then
+    for p in "$(uci -q get "qmodem.${cfg}.override_at_port" 2>/dev/null)" "$(uci -q get "qmodem.${cfg}.at_port" 2>/dev/null)"; do
+      [ -n "$p" ] && [ "$(readlink -f "$p" 2>/dev/null || printf '%s' "$p")" = "$canonical" ] && return 0
+    done
+  fi
+  for cfg in $(uci -q show qmodem 2>/dev/null | sed -n "s/^qmodem\.\([^.=]*\)\.name='t99w368'$/\1/p"); do
+    for p in "$(uci -q get "qmodem.${cfg}.override_at_port" 2>/dev/null)" "$(uci -q get "qmodem.${cfg}.at_port" 2>/dev/null)"; do
+      [ -n "$p" ] && [ "$(readlink -f "$p" 2>/dev/null || printf '%s' "$p")" = "$canonical" ] && return 0
+    done
+  done
+  return 1
+}
+
+qmodem_t99_selection_busy()
+{
+  local cfg="${config_section:-${modem_config:-}}"
+  [ -n "$cfg" ] && [ -d "/var/run/qmodem/t99w368/$cfg/operation.lock" ]
+}
+
 at()
 (
-  local port_key
-  port_key=$(printf '%s' "$1" | tr -c 'A-Za-z0-9_' '_')
+  local canonical port_key
+  canonical=$(readlink -f "$1" 2>/dev/null || printf '%s' "$1")
+  port_key=$(printf '%s' "$canonical" | tr -c 'A-Za-z0-9_' '_')
   [ -n "$port_key" ] || exit 2
   mkdir -p /var/lock
   exec 6>"/var/lock/qmodem-at-$port_key.lock"; flock -x 6 || exit 1
@@ -101,6 +133,27 @@ at()
   local new_str="${2/[$]/$}"
   local atcmd="${new_str/\"/\"}"
   [ "$clear_buffer" == "1" ] && options="$options -M"
+  if qmodem_t99_port "$at_port"; then
+    if qmodem_t99_selection_busy; then
+      printf '\r\nERROR: AT_BUSY_SELECTION\r\n'
+      return 75
+    fi
+    if qmodem_testcase_collect_enabled; then
+      local response_file rc
+      response_file=$(mktemp /tmp/qmodem_at_response.XXXXXX) || {
+        /usr/bin/lua "${QMODEM_HOME:-/usr/share/qmodem}/t99w368-at.lua" "$canonical" "$atcmd" 3
+        return $?
+      }
+      /usr/bin/lua "${QMODEM_HOME:-/usr/share/qmodem}/t99w368-at.lua" "$canonical" "$atcmd" 3 > "$response_file"
+      rc=$?
+      qmodem_record_testcase_file "at" "$atcmd" "$response_file" "$rc"
+      cat "$response_file"
+      rm -f "$response_file"
+      return $rc
+    fi
+    /usr/bin/lua "${QMODEM_HOME:-/usr/share/qmodem}/t99w368-at.lua" "$canonical" "$atcmd" 3
+    return $?
+  fi
   #过滤空行
   if qmodem_testcase_collect_enabled; then
     local response_file rc
@@ -132,14 +185,36 @@ at()
 
 fastat()
 (
-  local port_key
-  port_key=$(printf '%s' "$1" | tr -c 'A-Za-z0-9_' '_')
+  local canonical port_key
+  canonical=$(readlink -f "$1" 2>/dev/null || printf '%s' "$1")
+  port_key=$(printf '%s' "$canonical" | tr -c 'A-Za-z0-9_' '_')
   [ -n "$port_key" ] || exit 2
   mkdir -p /var/lock
   exec 6>"/var/lock/qmodem-at-$port_key.lock"; flock -x 6 || exit 1
   local at_port=$1
   local new_str="${2/[$]/$}"
   local atcmd="${new_str/\"/\"}"
+  if qmodem_t99_port "$at_port"; then
+    if qmodem_t99_selection_busy; then
+      printf '\r\nERROR: AT_BUSY_SELECTION\r\n'
+      return 75
+    fi
+    if qmodem_testcase_collect_enabled; then
+      local response_file rc
+      response_file=$(mktemp /tmp/qmodem_at_response.XXXXXX) || {
+        /usr/bin/lua "${QMODEM_HOME:-/usr/share/qmodem}/t99w368-at.lua" "$canonical" "$atcmd" 1
+        return $?
+      }
+      /usr/bin/lua "${QMODEM_HOME:-/usr/share/qmodem}/t99w368-at.lua" "$canonical" "$atcmd" 1 > "$response_file"
+      rc=$?
+      qmodem_record_testcase_file "fastat" "$atcmd" "$response_file" "$rc"
+      cat "$response_file"
+      rm -f "$response_file"
+      return $rc
+    fi
+    /usr/bin/lua "${QMODEM_HOME:-/usr/share/qmodem}/t99w368-at.lua" "$canonical" "$atcmd" 1
+    return $?
+  fi
   #过滤空行
   if qmodem_testcase_collect_enabled; then
     local response_file rc
@@ -147,14 +222,14 @@ fastat()
       if [ "$(uci get qmodem.main.at_tool 2>/dev/null)" == "1" ]; then
         sms_tool_q -t 1 -d $at_port at "$atcmd"
       else
-        tom_modem -d $at_port -o a -c "$atcmd" -t 1
+        tom_modem $use_ubus_flag -d $at_port -o a -c "$atcmd" -t 1
       fi
       return $?
     }
     if [ "$(uci get qmodem.main.at_tool 2>/dev/null)" == "1" ]; then
      sms_tool_q -t 1 -d $at_port at "$atcmd" > "$response_file"
     else
-     tom_modem -d $at_port -o a -c "$atcmd" -t 1 > "$response_file"
+     tom_modem $use_ubus_flag -d $at_port -o a -c "$atcmd" -t 1 > "$response_file"
     fi
     rc=$?
     qmodem_record_testcase_file "fastat" "$atcmd" "$response_file" "$rc"
@@ -165,7 +240,7 @@ fastat()
   if [ "$(uci get qmodem.main.at_tool 2>/dev/null)" == "1" ]; then
    sms_tool_q -t 1 -d $at_port at "$atcmd"
   else
-   tom_modem -d $at_port -o a -c "$atcmd" -t 1
+   tom_modem $use_ubus_flag -d $at_port -o a -c "$atcmd" -t 1
   fi
 )
 

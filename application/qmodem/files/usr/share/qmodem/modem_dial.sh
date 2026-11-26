@@ -572,6 +572,10 @@ check_dial_prepare()
     sim_fullfill=0
     config_fullfill=0
     netdev_fullfill=0
+    if [ "$(uci -q get "qmodem.$modem_config.name")" = "t99w368" ] &&
+       [ -d "/var/run/qmodem/t99w368/$modem_config/operation.lock" ]; then
+        return 0
+    fi
     qmodem_port_owned "$modem_config" "$at_port" || return 0
     cpin=$(cmd_dial_cpin_query "$at_port")
     get_sim_status "$cpin"
@@ -617,6 +621,10 @@ check_dial_prepare()
     fi
     if [ "$config_fullfill" = "1" ] && [ "$sim_fullfill" = "1" ] && [ "$netdev_fullfill" = "1" ] ;then
         cmd_dial_cfun_enable "$at_port"
+        if [ "$(uci -q get "qmodem.$modem_config.name")" = "t99w368" ] &&
+           [ -f /usr/share/qmodem/t99w368-network.lua ]; then
+            /usr/bin/lua /usr/share/qmodem/t99w368-network.lua gate "$modem_config" >/dev/null 2>&1 || return 0
+        fi
         return 1
     else
         return 0
@@ -818,12 +826,18 @@ set_if()
             uci set network.${interface_name}.proto="${proto}"
             uci set network.${interface_name}.defaultroute='1'
             uci set network.${interface_name}.metric="${metric}"
+            if [ "$(uci -q get "qmodem.$modem_config.name")" = "t99w368" ]; then
+                # T99W368 数据口由漫游门禁通过后经 t99w368-cm.sh 显式拉起
+                uci set network.${interface_name}.auto='0'
+            fi
             uci del network.${interface_name}.dns
             if [ -n "$dns_list" ];then
                 uci set network.${interface_name}.peerdns='0'
                 for dns in $dns_list;do
                     uci add_list network.${interface_name}.dns="${dns}"
                 done
+            elif [ "$do_not_add_dns" = "1" ]; then
+                uci set network.${interface_name}.peerdns='0'
             else
                 uci del network.${interface_name}.peerdns
             fi
@@ -1098,6 +1112,10 @@ dial(){
 wwan_hang()
 {
     local pid expected actual attempt state
+    if [ "$(uci -q get "qmodem.$modem_config.name")" = "t99w368" ] &&
+       [ -f /usr/share/qmodem/t99w368-network.lua ]; then
+        /usr/bin/lua /usr/share/qmodem/t99w368-network.lua stop-data "$modem_config" >/dev/null 2>&1 || :
+    fi
     pid=$(cat "${MODEM_RUNDIR}/${modem_config}_dir/$modem_config.pid" 2>/dev/null)
     expected=$(cat "${MODEM_RUNDIR}/${modem_config}_dir/cm.start" 2>/dev/null)
     case "$pid" in ''|*[!0-9]*) return 0;; esac
@@ -1270,12 +1288,17 @@ qmi_dial()
     cmd_line="$cmd_line -f $log_file"
     while true; do
         m_debug "dialing: $cmd_line"
-        $cmd_line &
-        local cm_pid=$!
-        echo "$cm_pid" > "${MODEM_RUNDIR}/${modem_config}_dir/$modem_config.pid"
-        awk '{print $22}' "/proc/$cm_pid/stat" > "${MODEM_RUNDIR}/${modem_config}_dir/cm.start"
-        m_debug "pid: $!"
-        wait "$cm_pid"
+        if [ "$(uci -q get "qmodem.$modem_config.name")" = "t99w368" ] &&
+           [ -x /usr/share/qmodem/t99w368-cm.sh ]; then
+            /usr/share/qmodem/t99w368-cm.sh "$modem_config" "$interface_name" $cmd_line
+        else
+            $cmd_line &
+            local cm_pid=$!
+            echo "$cm_pid" > "${MODEM_RUNDIR}/${modem_config}_dir/$modem_config.pid"
+            awk '{print $22}' "/proc/$cm_pid/stat" > "${MODEM_RUNDIR}/${modem_config}_dir/cm.start"
+            m_debug "pid: $!"
+            wait "$cm_pid"
+        fi
         [ "$(cat "$MODEM_RUNDIR/${modem_config}_dir/generation" 2>/dev/null)" = "$QMODEM_GENERATION" ] || return
         sleep 5
         m_debug "quectel-CM exited, retrying dial"

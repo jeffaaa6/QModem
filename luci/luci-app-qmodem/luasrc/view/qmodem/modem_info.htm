@@ -1,13 +1,13 @@
 <%+header%>
 <style type="text/css">
-    #warning_message_box  {
-		margin: 1rem;
-		padding: 1rem;
-		height: auto;
-
-	}
+    .qmodem-info #warning_message_box { margin: 0 0 1.5rem; padding: 1rem 1.25rem; height: auto; line-height: 1.65; }
+    .qmodem-info #warning_message_box strong { display: block; margin-bottom: .5rem; }
+    .qmodem-info #warning_message_box p { margin: 0; }
+    .qmodem-info .cbi-section { min-width: 0; margin-bottom: 1.5rem; }
+    .qmodem-info .table td { overflow-wrap: anywhere; }
+    .qmodem-info select { max-width: 100%; min-height: 2.75rem; }
     
-    .table {
+    .qmodem-info .table {
         display: table;
     }
     
@@ -41,6 +41,24 @@
 </style>
 
 <script>
+function qmodemWarning(entry) {
+    var value = String(entry.value == null ? '' : entry.value).trim();
+    if (entry.key === 'sim_status') {
+        var status = value.toLowerCase();
+        if (!status || status === 'unknown' || status === 'busy') return {
+            error: false, title: 'SIM 状态暂未读到',
+            message: status === 'busy' ? '模组正在处理其他查询，稍后会自动重试。' : '本次查询没有取得有效的 SIM 状态，稍后会自动重试；这不代表 SIM 卡损坏。'
+        };
+        return {error: true, title: 'SIM 状态需要处理', message:
+            status === 'sim pin' ? 'SIM 需要 PIN 码，请在拨号配置中检查 PIN 设置。' :
+            status === 'sim puk' ? 'SIM 需要 PUK 码，请联系运营商获取解锁码。' :
+            status === 'miss' ? '未检测到 SIM，请检查卡片与卡座。' : 'SIM 返回状态：' + value};
+    }
+    var label = entry.full_name || entry.key || '';
+    var prefix = entry.extra_info ? `${label} (${entry.extra_info}) ` : label;
+    return {error: true, title: '<%:Warning!%>', message: prefix + value};
+}
+
 function hasCssClass(className) {
     // 获取所有样式表
     const styleSheets = document.styleSheets;
@@ -104,8 +122,8 @@ class LuciTable{
                     value = data.value;
                     full_name = data.full_name ? data.full_name : key;
                     extra_info = data.extra_info;
-                    this.rows[index].left.innerHTML = extra_info ? `${full_name} (${extra_info})` : full_name;
-                    this.rows[index].right.innerHTML = value;
+                    this.rows[index].left.textContent = extra_info ? `${full_name} (${extra_info})` : full_name;
+                    this.rows[index].right.textContent = value;
 
                     if (value == null || value == "") {
                         this.rows[index].row.style.display = "none";
@@ -123,14 +141,14 @@ class LuciTable{
                     min = data.min_value;
                     max = data.max_value;
                     precentage = (data.value - min) / (max - min) * 100;
-                    this.rows[index].left.innerHTML = extra_info ? `${full_name} (${extra_info})` : full_name;
+                    this.rows[index].left.textContent = extra_info ? `${full_name} (${extra_info})` : full_name;
                     var progress_bar = document.createElement('div')
                     progress_bar.className = progressbar_className;
                     progress_bar.title = title;
                     var progress_bar_bar = document.createElement('div')
                     progress_bar_bar.setAttribute("style","width:"+precentage+"%")
                     progress_bar.appendChild(progress_bar_bar)
-                    this.rows[index].right.innerHTML = ""
+                    this.rows[index].right.textContent = ""
                     this.rows[index].right.appendChild(progress_bar)
                     break;
                 }
@@ -138,8 +156,8 @@ class LuciTable{
 
 
         set title(value){
-            this.legend.innerHTML = value;
-            this.title_span.innerHTML = value;
+            this.legend.textContent = value;
+            this.title_span.textContent = value;
         }
 
         set object_data(value){
@@ -174,8 +192,8 @@ class LuciTable{
             }
             var index = 0;
             for (var key in value) {
-                this.rows[index].left.innerHTML = key;
-                this.rows[index].right.innerHTML = value[key];
+                this.rows[index].left.textContent = key;
+                this.rows[index].right.textContent = value[key];
                 index++;
             }
         }
@@ -233,6 +251,8 @@ class ModemInfo {
         this.cfg_id = null;
         this.modem_cfg_list = [];
         this.tables = {};
+        this.requesting = false;
+        this.last_info_request = 0;
         this.cbi_map = document.querySelector('.cbi-map');
         this.init_warning_message_box();
         this.modem_selector = document.getElementById('modem_selector');
@@ -247,7 +267,7 @@ class ModemInfo {
         warning_message_box.className = "alert-message alert-danger";
         warning_message_box.id = "warning_message_box";
         title=document.createElement('strong');
-        title.innerHTML = "<%:Warning!%>";
+        title.textContent = "<%:Warning!%>";
         message_box=document.createElement('div');
         message_box.id = "warning_message";
         warning_message_box.style.display = "none";
@@ -255,13 +275,17 @@ class ModemInfo {
         warning_message_box.appendChild(message_box);
         this.cbi_map.appendChild(warning_message_box);
         this.message_box = message_box;
+        this.warning_title = title;
         this.warning_message_box = warning_message_box;
     }
 
-    warning_message(node_list)
+    warning_message(node_list, error, title)
     {
         this.warning_message_box.style.display = "";
-        this.message_box.innerHTML = ""
+        this.warning_message_box.className = error ? 'alert-message alert-danger' : 'alert-message notice';
+        this.warning_message_box.setAttribute('role', error ? 'alert' : 'status');
+        this.warning_title.textContent = title;
+        this.message_box.textContent = '';
         this.message_box.appendChild(node_list);
     }
 
@@ -273,40 +297,31 @@ class ModemInfo {
     create_modem_cfg_selector(){
         var selector = document.createElement('select');
         selector.addEventListener('change', (event) => {
-            this.update();
             this.cfg_id = event.target.value;
-            console.log(this.cfg_id);
+            this.update();
         });
         this.modem_selector.appendChild(selector);
         this.selector = selector;
-        this.poll_info();
-    }
-
-    poll_info(){
-        if (this.cfg_id == null){
-            return;
-        }
-        XHR.poll(10,'<%=luci.dispatcher.build_url("admin", "modem", "qmodem", "modem_ctrl")%>',{
-            "cfg": this.cfg_id,
-            "action": "info",
-            "translate": "1"
-        }, (x,data) => {
-            this.view = data;
-        });
     }
 
     update(){
+        if (!this.cfg_id || this.requesting) return;
+        var selected = this.cfg_id;
+        this.requesting = true;
+        this.last_info_request = Date.now();
         XHR.get('<%=luci.dispatcher.build_url("admin", "modem", "qmodem", "modem_ctrl")%>',{
-            "cfg": this.cfg_id,
+            "cfg": selected,
             "action": "info",
             "translate": "1"
         }, (x,data) => {
-            this.view = data;
+            this.requesting = false;
+            if (selected === this.cfg_id && Array.isArray(data)) this.view = data;
         });
     }
 
     update_modem_cfg_list(){
         XHR.poll(5,'<%=luci.dispatcher.build_url("admin", "modem", "qmodem", "get_modem_cfg")%>',{},(x,data)=>{
+            if (!data || !Array.isArray(data.cfgs)) return;
             var new_cfg_list = [];
             var cfgs = data.cfgs;
             for (let i = 0; i < cfgs.length; i++) {
@@ -315,13 +330,15 @@ class ModemInfo {
                 var value = cfg.cfg;
                 new_cfg_list.push({"value":value,"name":name});
             }
-            if (new_cfg_list != this.modem_cfg_list) {
+            if (JSON.stringify(new_cfg_list) !== JSON.stringify(this.modem_cfg_list)) {
                 this.cfg_options = new_cfg_list;
             }
+            else if (Date.now() - this.last_info_request >= 10000) this.update();
         });
     }
 
     set cfg_options(value){
+        var previous = this.cfg_id;
         var longger = this.modem_cfg_list.length > value.length ? this.modem_cfg_list : value;
         if (longger.length == 0) {
             return;
@@ -334,13 +351,14 @@ class ModemInfo {
                     this.selector.appendChild(option);
                 }
                 option.value = value[i].value;
-                option.innerHTML = value[i].name;
+                option.textContent = value[i].name;
                 
             }
             else{
                 this.selector.removeChild(option);
             }
         }
+        if (value.some(option => option.value === previous)) this.selector.value = previous;
         this.cfg_id = this.selector.value;
         this.modem_cfg_list = value;
         this.update();
@@ -384,15 +402,16 @@ class ModemInfo {
         }
 
         if (warning_message.length > 0) {
+            var nodes = document.createDocumentFragment(), error = false, title = '';
             for (let i = 0; i < warning_message.length; i++) {
-                let entry = warning_message[i];
-                let full_name = entry.full_name ? entry.full_name : entry.key;
-                let extra_info = entry.extra_info;
-
+                let message = qmodemWarning(warning_message[i]);
+                if (message.error || !title) title = message.title;
+                error = error || message.error;
                 let node = document.createElement('p');
-                node.innerHTML = extra_info ? `${full_name} (${extra_info}) ${entry.value}` : full_name + entry.value;
-                this.warning_message(node);
+                node.textContent = message.message;
+                nodes.appendChild(node);
             }
+            this.warning_message(nodes, error, title);
         }
         else{
             this.hide_warning_message();
@@ -404,7 +423,7 @@ window.onload = function(){
     const modem_info = new ModemInfo();
 }
 </script>
-<div>
+<div class="qmodem-info">
     <div class="cbi-map">
         <fieldset class="cbi-section">
             <table class="table">
