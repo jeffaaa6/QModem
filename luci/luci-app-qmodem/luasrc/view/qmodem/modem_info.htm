@@ -138,9 +138,11 @@ class LuciTable{
                     full_name = data.full_name ? data.full_name : key;
                     extra_info = data.extra_info;
                     title = `(${data.value}/${data.max_value}${data.unit})`
-                    min = data.min_value;
-                    max = data.max_value;
-                    precentage = (data.value - min) / (max - min) * 100;
+                    min = Number(data.min_value);
+                    max = Number(data.max_value);
+                    precentage = (Number(data.value) - min) / (max - min) * 100;
+                    if (!Number.isFinite(precentage)) precentage = 0;
+                    precentage = Math.max(0, Math.min(100, precentage));
                     this.rows[index].left.textContent = extra_info ? `${full_name} (${extra_info})` : full_name;
                     var progress_bar = document.createElement('div')
                     progress_bar.className = progressbar_className;

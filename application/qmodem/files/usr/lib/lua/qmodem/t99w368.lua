@@ -151,7 +151,19 @@ function M.cells(text)
     text = (text or ""):gsub("\r", "")
     local out = { rat = field(text, "RAT"), cells = {} }
     local mcc, mnc = text:match("mcc:%s*(%d+),%s*mnc:%s*(%d+)")
-    if mcc and #mcc == 3 and mnc and (#mnc == 2 or #mnc == 3) then out.plmn = mcc .. mnc end
+    if mcc and #mcc == 3 and mnc and (#mnc == 2 or #mnc == 3) then
+        out.mcc = mcc
+        out.mnc = mnc
+        out.plmn = mcc .. mnc
+    end
+    local lte_cell_id = field(text, "lte_cell_id")
+    local lte_tac = field(text, "lte_tac")
+    local lte_tx_pwr = field(text, "lte_tx_pwr")
+    if lte_tx_pwr == "NA" then lte_tx_pwr = nil end
+    local nr_cell_id = field(text, "nr_cell_id")
+    local nr_tac = field(text, "nr_tac")
+    local nr_tx_pwr = field(text, "nr_tx_pwr")
+    if nr_tx_pwr == "NA" then nr_tx_pwr = nil end
 
     -- 截取 NR 段之前的内容解析 LTE pcell / scell，避免跨段误匹配
     local nr_pos = text:find("nr_band:") or text:find("NR%s+SCC%d+") or (#text + 1)
@@ -162,8 +174,14 @@ function M.cells(text)
         local block = lte_part:sub(start.p, starts[i + 1] and starts[i + 1].p - 1 or #lte_part)
         local band = number(block, "lte_band")
         if band then
+            local is_pcell = start.role == "pcell"
             out.cells[#out.cells + 1] = {
-                role = start.role == "pcell" and "LTE 主载波" or "LTE 辅载波",
+                role = is_pcell and "LTE 主载波" or "LTE 辅载波",
+                mcc = is_pcell and out.mcc or nil,
+                mnc = is_pcell and out.mnc or nil,
+                cell_id = is_pcell and lte_cell_id or nil,
+                tac = is_pcell and lte_tac or nil,
+                tx_power = is_pcell and lte_tx_pwr or nil,
                 band = "B" .. band,
                 bandwidth_mhz = number(block, "lte_band_width"),
                 channel = number(block, "channel"),
@@ -184,12 +202,18 @@ function M.cells(text)
     if nr and nr:match("^[nN]?%d+$") then
         out.cells[#out.cells + 1] = {
             role = "5G NR",
+            mcc = #out.cells == 0 and out.mcc or nil,
+            mnc = #out.cells == 0 and out.mnc or nil,
+            cell_id = nr_cell_id,
+            tac = nr_tac,
+            tx_power = nr_tx_pwr,
             band = "n" .. nr:gsub("^[nN]", ""),
             bandwidth_mhz = number(nr_pcell, "nr_band_width"),
             channel = number(nr_pcell, "nr_channel"),
             pci = number(nr_pcell, "nr_pci"),
             rsrp = number(nr_pcell, "nr_rsrp"),
             rsrq = number(nr_pcell, "nr_rsrq"),
+            rssi = number(nr_pcell, "nr_rssi"),
             sinr = number(nr_pcell, "nr_snr")
         }
     end
@@ -261,7 +285,8 @@ function M.connection(input)
         return "registration_pending", "等待本地网络注册" end
     if not input.enabled then return "disabled", "数据拨号已关闭" end
     if input.manager_count and input.manager_count > 1 then return "recovering", "检测到重复拨号进程，正在恢复" end
-    if input.up and input.address and input.route and input.manager then return "connected", "数据连接已建立" end
+    -- 兼容 quectel-CM-M -d 直配内核 IP/路由模式（netifd DHCP 状态可能为 false，但内核链路 LOWER_UP + IP + 路由 + CM 均就绪）
+    if (input.up or input.link_up) and input.address and input.route and input.manager then return "connected", "数据连接已建立" end
     if input.pending or input.manager or input.dialer then return "connecting", "拨号中" end
     if M.registered(input.registration) then return "registered", "已注册，数据未连接" end
     return "unregistered", "尚未注册网络"

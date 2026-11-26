@@ -225,6 +225,7 @@ local function state(cfg, force)
     local r, net = radio(cfg, force), interface(cfg)
     local addresses = {}
     local kernel = run({ "ip", "addr", "show", "dev", cfg.nic }, 5)
+    local link_up = kernel:find("LOWER_UP", 1, true) ~= nil
     for address in kernel:gmatch("%sinet%s+([%d%.]+)/") do
         if address ~= "0.0.0.0" then addresses[#addresses + 1] = address end
     end
@@ -241,7 +242,7 @@ local function state(cfg, force)
     local allowed, reason = core.policy(cfg.allow, registration)
     local code, label = core.connection({
         busy = busy(cfg), allowed = allowed, enabled = cfg.enabled,
-        registration = registration, up = net.up == true, pending = net.pending == true,
+        registration = registration, up = net.up == true, link_up = link_up, pending = net.pending == true,
         address = #addresses > 0, route = route:match("default") ~= nil,
         manager = #cm == 1, manager_count = #cm, dialer = instance.running == true
     })
@@ -255,7 +256,7 @@ local function state(cfg, force)
         radio = r, radio_age = r.timestamp and os.time() - r.timestamp or nil, radio_fresh = fresh(r, 30) and true or false,
         registration_text = core.registration_text(registration, fresh(r, 30)),
         connection = {
-            code = code, label = label, up = net.up == true, pending = net.pending == true,
+            code = code, label = label, up = net.up == true or link_up, netifd_up = net.up == true, link_up = link_up, pending = net.pending == true,
             addresses = addresses, manager_running = #cm > 0, manager_count = #cm, dialer_running = instance.running == true,
             has_default_route = route:match("default") ~= nil, default_exit = main_route:match(" dev ([^ ]+)"),
             uptime = net.uptime
@@ -422,6 +423,15 @@ local function rows(s, group)
             class = class, class_origin = class, type = "plain_text" }
         out[#out + 1] = row
     end
+    local function add_bar(key, value, label, min_v, max_v, unit, class)
+        if value == nil or value == "" then return end
+        local row = {
+            key = key, value = tostring(value), full_name = label,
+            min_value = tostring(min_v), max_value = tostring(max_v), unit = unit,
+            class = class, class_origin = class, type = "progress_bar"
+        }
+        out[#out + 1] = row
+    end
     if group == "connection" then
         add("connect_status", s.connection.code == "connected" and "Yes" or "No", "Connect Status", "Base Information")
         add("data_state", s.connection.label, "数据状态", "Base Information")
@@ -448,13 +458,19 @@ local function rows(s, group)
                 class = cell.role .. " " .. nr_scell_idx
             end
             local prefix = "t99_cell_" .. i .. "_"
+            add(prefix .. "mcc", cell.mcc, "MCC", class)
+            add(prefix .. "mnc", cell.mnc, "MNC", class)
+            add(prefix .. "cell_id", cell.cell_id, "小区 ID (Cell ID)", class)
+            add(prefix .. "tac", cell.tac, "跟踪区码 (TAC)", class)
             add(prefix .. "band", cell.band, "频段", class)
             add(prefix .. "bandwidth", cell.bandwidth_mhz, "带宽", class, "MHz")
             add(prefix .. "channel", cell.channel, "信道", class)
-            add(prefix .. "pci", cell.pci, "PCI", class)
-            add(prefix .. "rsrp", cell.rsrp, "RSRP", class, "dBm")
-            add(prefix .. "rsrq", cell.rsrq, "RSRQ", class, "dB")
-            add(prefix .. "sinr", cell.sinr, "SINR", class, "dB")
+            add(prefix .. "pci", cell.pci, "物理小区 ID (PCI)", class)
+            add_bar(prefix .. "rsrp", cell.rsrp, "参考信号接收功率 (RSRP)", -140, -44, "dBm", class)
+            add_bar(prefix .. "rsrq", cell.rsrq, "参考信号接收质量 (RSRQ)", -19.5, -3, "dB", class)
+            add_bar(prefix .. "rssi", cell.rssi, "接收信号强度 (RSSI)", -120, -20, "dBm", class)
+            add_bar(prefix .. "sinr", cell.sinr, "信噪比 (SINR)", 0, 30, "dB", class)
+            add(prefix .. "tx_power", cell.tx_power, "发射功率 (TX Power)", class)
         end
     end
     return { modem_info = out }

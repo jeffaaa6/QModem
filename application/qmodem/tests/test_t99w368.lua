@@ -90,7 +90,20 @@ assert_eq(parsed.rat, "LTE+NR", "parsed rat")
 assert_eq(parsed.plmn, "45403", "parsed plmn")
 assert_eq(#parsed.cells, 4, "parsed cell count (pcell+scell+nr+nr_scc0)")
 assert_eq(parsed.cells[1].band, "B3", "lte pcell band")
+assert_eq(parsed.cells[1].cell_id, "154474497", "lte pcell cell_id")
+assert_eq(parsed.cells[1].mcc, "454", "lte pcell mcc")
+assert_eq(parsed.cells[1].mnc, "03", "lte pcell mnc")
+assert_eq(parsed.cells[1].rssi, -61.0, "lte pcell rssi")
 assert_eq(parsed.cells[2].band, "B40", "lte scell band")
+
+-- 5.5 quectel-CM-M -d 直配模式（netifd up=false 但 link_up=true）连接状态判定
+local c_code, c_label = M.connection({
+    busy = false, allowed = true, enabled = true, registration = 5,
+    up = false, link_up = true, pending = false,
+    address = true, route = true, manager = true, manager_count = 1, dialer = true
+})
+assert_eq(c_code, "connected", "direct-ip link_up connected code")
+assert_eq(c_label, "数据连接已建立", "direct-ip link_up connected label")
 assert_eq(parsed.cells[3].role, "5G NR", "nr pcell role")
 assert_eq(parsed.cells[3].band, "n78", "nr pcell band")
 assert_eq(parsed.cells[3].bandwidth_mhz, 40.0, "nr pcell bw")
