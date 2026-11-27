@@ -3,15 +3,24 @@
 'require qmodem.qmodem as qmodem';
 
 function progressbar(value, max, min, unit) {
-	var val = parseInt(value) || 0,
-		maximum = parseInt(max) || 100,
-		minimum = parseInt(min) || 0,
-		unit = unit || '',
-		pc = Math.floor((100 / (maximum - minimum)) * (val - minimum));
+	var val = parseFloat(value),
+		maximum = parseFloat(max),
+		minimum = parseFloat(min),
+		unit = unit || '';
+
+	if (!isFinite(val)) val = 0;
+	if (!isFinite(maximum)) maximum = 100;
+	if (!isFinite(minimum)) minimum = 0;
+
+	var pc = maximum !== minimum
+		? Math.floor((100 / (maximum - minimum)) * (val - minimum))
+		: 0;
+	if (!isFinite(pc)) pc = 0;
+	pc = Math.max(0, Math.min(100, pc));
 
 	return E('div', {
 		'class': 'cbi-progressbar',
-		'title': '%s / %s%s (%d%%)'.format(val, maximum, unit, pc)
+		'title': '%s / %s%s (%d%%)'.format(value, max, unit, pc)
 	}, E('div', { 'style': 'width:%.2f%%'.format(pc) }));
 }
 
@@ -76,9 +85,13 @@ return baseclass.extend({
 						continue;
 					}
 					
-					if ((entry.class == 'Base Information') || 
-						(entry.class == 'Cell Information' && entry.type == 'progress_bar')) {
-						fields.push(extra_info ? '%s (%s)'.format(_(full_name), extra_info) : _(full_name));
+					if ((entry.class == 'Base Information') ||
+						(entry.type == 'progress_bar')) {
+						var label = extra_info ? '%s (%s)'.format(_(full_name), extra_info) : _(full_name);
+						if (entry.type == 'progress_bar' && entry.class && entry.class != 'Cell Information') {
+							label = _(entry.class) + ' · ' + label;
+						}
+						fields.push(label);
 						fields.push(entry);
 					}
 				}

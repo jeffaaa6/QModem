@@ -36,6 +36,17 @@
 			"path": "qmodem/network_config"
 		}
 	},
+	"admin/modem/qmodem/network_registration": {
+		"title": "Network Registration",
+		"order": 2.5,
+		"action": {
+			"type": "view",
+			"path": "qmodem/network_registration"
+		},
+		"depends": {
+			"acl": [ "luci-app-qmodem-next" ]
+		}
+	},
 	"admin/modem/qmodem/debug": {
 		"title": "AT Debug",
 		"order": 3,

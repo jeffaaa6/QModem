@@ -255,6 +255,41 @@ var callSetSimSlot = rpc.declare({
 	expect: { }
 });
 
+var callT99RegistrationStatus = rpc.declare({
+	object: 'qmodem_t99w368',
+	method: 'status',
+	params: ['config_section'],
+	expect: { }
+});
+
+var callT99SetRoamingPolicy = rpc.declare({
+	object: 'qmodem_t99w368',
+	method: 'set_policy',
+	params: ['config_section', 'allow'],
+	expect: { }
+});
+
+var callT99Scan = rpc.declare({
+	object: 'qmodem_t99w368',
+	method: 'scan',
+	params: ['config_section'],
+	expect: { }
+});
+
+var callT99AutoRegister = rpc.declare({
+	object: 'qmodem_t99w368',
+	method: 'auto_register',
+	params: ['config_section'],
+	expect: { }
+});
+
+var callT99ManualRegister = rpc.declare({
+	object: 'qmodem_t99w368',
+	method: 'manual_register',
+	params: ['config_section', 'plmn'],
+	expect: { }
+});
+
 return L.Class.extend({
 	// Get modem base information
 	getBaseInfo: function(section) {
@@ -501,5 +536,26 @@ return L.Class.extend({
 	// Set SIM slot
 	setSimSlot: function(section, slot) {
 		return callSetSimSlot(section, slot);
+	},
+
+	// T99W368 网络注册与漫游门禁接口
+	getT99RegistrationStatus: function(section) {
+		return callT99RegistrationStatus(section);
+	},
+
+	setT99RoamingPolicy: function(section, allow) {
+		return callT99SetRoamingPolicy(section, allow ? '1' : '0');
+	},
+
+	submitT99Scan: function(section) {
+		return callT99Scan(section);
+	},
+
+	submitT99AutoRegister: function(section) {
+		return callT99AutoRegister(section);
+	},
+
+	submitT99ManualRegister: function(section, plmn) {
+		return callT99ManualRegister(section, plmn);
 	}
 });

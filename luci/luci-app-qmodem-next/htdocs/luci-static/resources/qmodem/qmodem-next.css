@@ -286,3 +286,132 @@
 	color: var(--text-color-secondary, #666666);
 	text-align: center;
 }
+
+/* T99W368 Network Registration Styles */
+.t99-page .t99-section {
+	min-width: 0;
+	margin: 0 0 1.25rem;
+	padding: 1.25rem;
+}
+
+.t99-page .t99-section > h3 {
+	margin: 0 0 1rem;
+}
+
+.t99-section .t99-module {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 0.75rem 1.25rem;
+	margin-bottom: 1.25rem;
+}
+
+.t99-section .t99-module select {
+	flex: 1 1 16rem;
+	max-width: 32rem;
+}
+
+.t99-section .t99-status th {
+	width: 12rem;
+	text-align: left;
+	font-weight: 500;
+}
+
+.t99-section .t99-status th,
+.t99-section .t99-status td {
+	padding: 0.65rem 0.9rem;
+}
+
+.t99-section .t99-status td {
+	overflow-wrap: anywhere;
+	text-align: left;
+}
+
+.t99-section .t99-check {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.6rem;
+	min-height: 2.25rem;
+	cursor: pointer;
+}
+
+.t99-section .t99-check input {
+	margin: 0;
+}
+
+.t99-section .t99-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.75rem;
+	align-items: center;
+	margin: 0.9rem 0;
+}
+
+.t99-section .t99-actions select {
+	max-width: 32rem;
+	flex: 1 1 16rem;
+}
+
+.t99-section .t99-manual {
+	margin-top: 1.25rem;
+}
+
+.t99-section .t99-manual > label {
+	display: block;
+	margin-bottom: 0.4rem;
+	font-weight: 500;
+}
+
+.t99-section .t99-table-wrap {
+	overflow-x: auto;
+}
+
+.t99-section .t99-networks {
+	width: 100%;
+	table-layout: fixed;
+}
+
+.t99-section .t99-networks th,
+.t99-section .t99-networks td {
+	padding: 0.75rem 0.65rem;
+	text-align: left;
+	overflow-wrap: anywhere;
+}
+
+.t99-section .t99-networks th:nth-child(1) { width: 28%; }
+.t99-section .t99-networks th:nth-child(2) { width: 18%; }
+.t99-section .t99-networks th:nth-child(3) { width: 16%; }
+
+.t99-section .t99-description {
+	max-width: 72ch;
+	margin: 0.65rem 0 1rem;
+	line-height: 1.6;
+}
+
+.t99-section [role="status"] {
+	min-height: 1.4em;
+	overflow-wrap: anywhere;
+}
+
+.t99-section p:empty {
+	display: none;
+}
+
+.t99-section .t99-muted {
+	margin: 0.85rem 0 0;
+	font-size: 0.875rem;
+	line-height: 1.5;
+	opacity: 0.8;
+}
+
+@media (max-width: 600px) {
+	.t99-page .t99-section {
+		padding: 0.9rem;
+	}
+	.t99-section .t99-status th {
+		width: 7.5rem;
+	}
+	.t99-section .t99-actions button {
+		flex: 1 1 auto;
+	}
+}

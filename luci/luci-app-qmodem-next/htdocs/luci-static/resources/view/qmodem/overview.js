@@ -98,7 +98,8 @@ LuciTable.prototype = {
 				var title = '(' + data.value + '/' + data.max_value + unit + ')';
 				var percentage = ((value - min) / (max - min)) * 100;
 				
-				// Clamp percentage between 0 and 100
+				// Clamp percentage between 0 and 100 (and guard against NaN)
+				if (!isFinite(percentage)) percentage = 0;
 				percentage = Math.max(0, Math.min(100, percentage));
 				
 				// Translate full_name and extra_info
@@ -342,8 +343,13 @@ return view.extend({
 		});
 	},
 
-	updateModemInfo: function(modemId, tables_map, infoContainer, updateTimeElement, copyrightElement) {
+	updateModemInfo: function(modemId, tables_map, infoContainer, updateTimeElement, copyrightElement, warningElement) {
 		var self = this;
+
+		// 防止慢查询期间轮询堆叠
+		if (this._updating)
+			return;
+		this._updating = true;
 		
 		// Show loading state
 		if (Object.keys(tables_map).length === 0) {
@@ -381,11 +387,12 @@ return view.extend({
 				copyrightElement.style.display = 'none';
 			}
 
-			// Group by class
+			// Group by class & collect warnings
 			var grouped = {};
+			var warnings = [];
 			all_info.forEach(function(entry) {
 				if (entry.type === 'warning_message') {
-					// Handle warning messages
+					warnings.push(entry);
 					return;
 				}
 				
@@ -395,6 +402,23 @@ return view.extend({
 				}
 				grouped[className].push(entry);
 			});
+
+			if (warningElement) {
+				if (warnings.length > 0) {
+					var nodes = warnings.map(function(w) {
+						var fullName = w.full_name || w.key || '';
+						var text = w.extra_info
+							? _(fullName) + ' (' + w.extra_info + ') ' + (w.value || '')
+							: _(fullName) + (w.value ? ' ' + w.value : '');
+						return E('p', { 'style': 'margin: 0.25rem 0;' }, text);
+					});
+					dom.content(warningElement, nodes);
+					warningElement.style.display = '';
+				} else {
+					dom.content(warningElement, []);
+					warningElement.style.display = 'none';
+				}
+			}
 
 			// Clear loading animation if present
 			var loadingDiv = infoContainer.querySelector('.spinning');
@@ -464,6 +488,8 @@ return view.extend({
 			console.error('Error fetching modem info:', e);
 			dom.content(infoContainer, E('div', { 'class': 'alert-message warning' },
 				_('Error loading modem information: %s').format(e.message)));
+		}).finally(function() {
+			self._updating = false;
 		});
 	},
 
@@ -520,6 +546,14 @@ return view.extend({
 		updateTimeSection.appendChild(updateTimeDiv);
 		container.appendChild(updateTimeSection);
 		
+		// Create warning display
+		var warningDiv = E('div', {
+			'class': 'alert-message warning',
+			'role': 'status',
+			'style': 'display: none;'
+		});
+		container.appendChild(warningDiv);
+
 		// Create info container
 		var infoContainer = E('div', { 'id': 'modem_info_container' });
 		container.appendChild(infoContainer);
@@ -533,6 +567,7 @@ return view.extend({
 			
 			// Clear tables when switching modem
 			if (clearTables) {
+				self._updating = false;
 				for (var className in tables_map) {
 					if (tables_map[className].fieldset.parentNode) {
 						infoContainer.removeChild(tables_map[className].fieldset);
@@ -541,7 +576,7 @@ return view.extend({
 				tables_map = {};
 			}
 			
-			self.updateModemInfo(selectedModem, tables_map, infoContainer, updateTimeDiv, copyrightDiv);
+			self.updateModemInfo(selectedModem, tables_map, infoContainer, updateTimeDiv, copyrightDiv, warningDiv);
 		};
 		
 		// Selector change handler
@@ -555,7 +590,7 @@ return view.extend({
 		// Start polling (every 10 seconds)
 		poll.add(function() {
 			var selectedModem = select.value;
-			self.updateModemInfo(selectedModem, tables_map, infoContainer, updateTimeDiv, copyrightDiv);
+			self.updateModemInfo(selectedModem, tables_map, infoContainer, updateTimeDiv, copyrightDiv, warningDiv);
 		}, 10);
 		
 		return container;

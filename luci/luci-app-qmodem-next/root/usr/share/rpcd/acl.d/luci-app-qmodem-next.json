@@ -6,6 +6,9 @@
 				"qmodem": [
 					"*"
 				],
+				"qmodem_t99w368": [
+					"status"
+				],
 				"qmodem.sms": [
 					"status", "config_get", "sync_status", "list", "get", "modem_list", "storage_get"
 				],
@@ -34,6 +37,12 @@
 					"set_neighborcell",
 					"set_network_prefer",
 					"set_sms_storage"
+				],
+				"qmodem_t99w368": [
+					"set_policy",
+					"scan",
+					"auto_register",
+					"manual_register"
 				],
 				"qmodem.sms": [
 					"configure", "sync", "send", "delete", "mark_read",
