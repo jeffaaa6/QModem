@@ -24,11 +24,11 @@ enable_usb_scan = s:option(Flag, "enable_usb_scan",translate("Enable USB Scan"))
 enable_usb_scan.description = translate("Once enabled, the USB ports will be scanned on every boot.")
 
 scan_log_level = s:option(ListValue, "scan_log_level", translate("Scan Log Level"))
-scan_log_level:value("debug", "Debug")
-scan_log_level:value("info", "Info")
-scan_log_level:value("notice", "Notice")
-scan_log_level:value("warn", "Warning")
-scan_log_level:value("err", "Error")
+scan_log_level:value("debug", translate("Debug"))
+scan_log_level:value("info", translate("Info"))
+scan_log_level:value("notice", translate("Notice"))
+scan_log_level:value("warn", translate("Warning"))
+scan_log_level:value("err", translate("Error"))
 scan_log_level.default = "info"
 
 scan_workers = s:option(Value, "scan_workers", translate("Scan Workers"))

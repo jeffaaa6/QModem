@@ -253,3 +253,103 @@ msgstr "保存国家码失败"
 
 msgid "Configuration saved"
 msgstr "配置已保存"
+
+# wh3000pro: 补齐短信管理与短信转发缺失简体中文翻译
+msgid " (U)SIM message storage "
+msgstr " (U)SIM 短信存储 "
+
+msgid " (Used/Total) "
+msgstr "（已用/总可用）"
+
+msgid " ETC Storage"
+msgstr " ETC 存储"
+
+msgid " Loading... "
+msgstr " 加载中... "
+
+msgid " Mobile equipment message storage "
+msgstr " 移动设备短信存储 "
+
+msgid " Reading Storage"
+msgstr " 读取存储"
+
+msgid " Set Storage"
+msgstr " 设置存储"
+
+msgid " Writing Storage"
+msgstr " 写入存储"
+
+msgid "Bot Token"
+msgstr "机器人令牌 (Bot Token)"
+
+msgid "Channel (optional)"
+msgstr "消息通道（可选）"
+
+msgid "Chat ID"
+msgstr "聊天 ID (Chat ID)"
+
+msgid "Debug"
+msgstr "调试"
+
+msgid "Error"
+msgstr "错误"
+
+msgid "Warning"
+msgstr "警告"
+
+msgid "Information"
+msgstr "信息"
+
+msgid "Feishu Webhook Key"
+msgstr "飞书 Webhook 密钥"
+
+msgid "Feishu Webhook Key from your Feishu bot configuration"
+msgstr "从飞书机器人配置中获取的 Webhook 密钥"
+
+msgid "Headers (optional)"
+msgstr "请求头（可选）"
+
+msgid "Hide IP"
+msgstr "隐藏 IP"
+
+msgid "Hide caller IP address"
+msgstr "隐藏调用方 IP 地址"
+
+msgid "INVALID"
+msgstr "无效"
+
+msgid "VALID"
+msgstr "有效"
+
+msgid "Message channel, use | to separate multiple channels"
+msgstr "消息通道，多个通道请用 | 分隔"
+
+msgid "Modem Name"
+msgstr "模组名称"
+
+msgid "OpenID (optional)"
+msgstr "OpenID（可选）"
+
+msgid "OpenID for message forwarding, use comma to separate multiple IDs"
+msgstr "用于消息转发的 OpenID，多个 ID 请用逗号分隔"
+
+msgid "SMS Forwarder binary not found at /usr/bin/sms_forwarder. Please install the sms_forwarder package."
+msgstr "未在 /usr/bin/sms_forwarder 找到短信转发程序，请先安装 sms_forwarder 软件包。"
+
+msgid "Script Path"
+msgstr "脚本路径"
+
+msgid "ServerChan"
+msgstr "Server酱"
+
+msgid "ServerChan API token from https://sctapi.ftqq.com"
+msgstr "从 https://sctapi.ftqq.com 获取的 Server酱 API 令牌"
+
+msgid "Token"
+msgstr "令牌 (Token)"
+
+msgid "Webhook"
+msgstr "Webhook"
+
+msgid "Webhook URL"
+msgstr "Webhook 地址"

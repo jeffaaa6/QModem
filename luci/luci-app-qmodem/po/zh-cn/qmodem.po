@@ -884,3 +884,139 @@ msgstr "如果启用，即使APN与当前配置匹配也会设置APN。（仅适
 
 msgid "If slot 2 config is not set,will use slot 1 config."
 msgstr "如果未设置插槽2配置，将使用插槽1配置。"
+
+# wh3000pro: 补齐 QModem 3.4 新增字段及缺失简体中文翻译
+msgid "Scan Log Level"
+msgstr "扫描日志级别"
+
+msgid "Debug"
+msgstr "调试"
+
+msgid "Info"
+msgstr "信息"
+
+msgid "Notice"
+msgstr "通知"
+
+msgid "Warning"
+msgstr "警告"
+
+msgid "Error"
+msgstr "错误"
+
+msgid "Scan Workers"
+msgstr "扫描并发数"
+
+msgid "AT Probe Workers"
+msgstr "AT 探测并发数"
+
+msgid "Fast AT Timeout"
+msgstr "快速 AT 超时"
+
+msgid "Model AT Timeout"
+msgstr "型号识别 AT 超时"
+
+msgid "Hotplug Add Delay"
+msgstr "热插拔添加延迟"
+
+msgid "Add Retry Delay"
+msgstr "添加重试延迟"
+
+msgid "Add Retry Max"
+msgstr "最大添加重试次数"
+
+msgid "Units: seconds"
+msgstr "单位：秒"
+
+msgid "APN"
+msgstr "APN 接入点"
+
+msgid "DNS"
+msgstr "DNS 服务器"
+
+msgid "(PASSED)"
+msgstr "（通过）"
+
+msgid "(Not PASS)"
+msgstr "（未通过）"
+
+msgid "Not null"
+msgstr "不能为空"
+
+msgid "Do Not NAT(Only for Quectel Modem)"
+msgstr "禁用 NAT（仅适用于移远模组）"
+
+msgid "If enabled, will turn off NAT function on quectel modem."
+msgstr "启用后将关闭移远模组内部的 NAT 功能。"
+
+msgid "Bridge Port"
+msgstr "桥接网口"
+
+msgid "Default bridge port for passthrough. Device-level bridge_port overrides this slot default."
+msgstr "透传桥接默认网口。设备级 bridge_port 配置将覆盖此插槽默认值。"
+
+msgid "Device-level bridge port for passthrough. If set, it overrides the slot default bridge port."
+msgstr "设备级透传桥接网口。若已设置，将覆盖插槽默认桥接网口。"
+
+msgid "IPv4"
+msgstr "IPv4"
+
+msgid "IPv6"
+msgstr "IPv6"
+
+msgid "IPv4/IPv6"
+msgstr "IPv4/IPv6"
+
+msgid "Ethernet"
+msgstr "以太网"
+
+msgid "NONE"
+msgstr "无"
+
+msgid "MsChapV2"
+msgstr "MS-CHAPv2"
+
+msgid "Metric"
+msgstr "跃点数"
+
+msgid "PCIE"
+msgstr "PCIe"
+
+msgid "Swisscom (CH)"
+msgstr "Swisscom (CH)"
+
+msgid "If the device is fixed, it will not update when the device is connected or disconnected."
+msgstr "如果设备已固定，则在设备连接或断开时不会自动更新配置。"
+
+msgid "Disabled Features"
+msgstr "禁用功能"
+
+msgid "Select features to disable for this modem."
+msgstr "选择要为此模组禁用的功能项。"
+
+msgid " (beta)"
+msgstr "（测试版）"
+
+msgid "WCDMA Band configuration, e.g., 1/2/3"
+msgstr "WCDMA 频段配置，例如：1/2/3"
+
+msgid "LTE Band configuration, e.g., 1/2/3"
+msgstr "LTE 频段配置，例如：1/2/3"
+
+msgid "NSA Band configuration, e.g., 1/2/3"
+msgstr "NSA 频段配置，例如：1/2/3"
+
+msgid "SA Band configuration, e.g., 1/2/3"
+msgstr "SA 频段配置，例如：1/2/3"
+
+msgid "Add"
+msgstr "添加"
+
+msgid "Invalid"
+msgstr "无效"
+
+msgid "Scan"
+msgstr "扫描"
+
+msgid "-- custom ---"
+msgstr "-- 自定义 --"
