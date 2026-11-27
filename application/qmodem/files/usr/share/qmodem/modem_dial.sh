@@ -830,16 +830,15 @@ set_if()
                 # T99W368 数据口由漫游门禁通过后经 t99w368-cm.sh 显式拉起
                 uci set network.${interface_name}.auto='0'
             fi
-            uci del network.${interface_name}.dns
+            uci -q del network.${interface_name}.dns
             if [ -n "$dns_list" ];then
                 uci set network.${interface_name}.peerdns='0'
                 for dns in $dns_list;do
                     uci add_list network.${interface_name}.dns="${dns}"
                 done
-            elif [ "$do_not_add_dns" = "1" ]; then
-                uci set network.${interface_name}.peerdns='0'
             else
-                uci del network.${interface_name}.peerdns
+                # 未填自定义 DNS 时必须允许 netifd 接收运营商下发 DNS（do_not_add_dns 仅控制 quectel-CM -D 不覆写 /etc/resolv.conf）
+                uci -q del network.${interface_name}.peerdns
             fi
             local wwan_num=$(uci -q get firewall.$num.network | grep -w "${interface_name}" | wc -l)
             if [ "$wwan_num" = "0" ]; then
@@ -848,6 +847,11 @@ set_if()
             network_reload_flag=1
             firewall_reload_flag=1
             m_debug "create interface $interface_name with proto $proto and metric $metric"
+        elif [ -z "$dns_list" ] && [ "$(uci -q get network.${interface_name}.peerdns)" = "0" ] && [ -z "$(uci -q get network.${interface_name}.dns)" ]; then
+            # 自愈旧配置中误设 peerdns='0' 且无自定义 DNS 导致的无上游 DNS 断链
+            uci -q del network.${interface_name}.peerdns
+            network_reload_flag=1
+            m_debug "restore peerdns on $interface_name (no custom dns_list)"
         fi
     else
         if [ -n "$interface" ];then
