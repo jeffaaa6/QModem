@@ -6,11 +6,14 @@
 'require uci';
 'require qmodem.qmodem as qmodem';
 
-document.head.appendChild(E('link', {
-	'rel': 'stylesheet',
-	'type': 'text/css',
-	'href': L.resource('qmodem/qmodem-next.css')
-}));
+if (!document.getElementById('qmodem-next-css')) {
+	document.head.appendChild(E('link', {
+		'id': 'qmodem-next-css',
+		'rel': 'stylesheet',
+		'type': 'text/css',
+		'href': L.resource('qmodem/qmodem-next.css')
+	}));
+}
 
 var ACT_LABELS = {
 	'0': '2G',
@@ -82,7 +85,7 @@ return view.extend({
 		var modules = this.getT99Modules();
 
 		if (!modules.length) {
-			return E('div', { 'class': 'cbi-map t99-page' }, [
+			return E('div', { 'class': 'cbi-map qmodem-page t99-page' }, [
 				E('h2', {}, _('Network Registration')),
 				E('div', { 'class': 'alert-message warning' },
 					_('No T99W368 modem detected. Please check the modem connection and refresh this page.'))
@@ -418,64 +421,75 @@ return view.extend({
 		autoBtn.addEventListener('click', function() { submitAction('auto'); });
 		manualBtn.addEventListener('click', function() { submitAction('manual'); });
 
-		// 页面布局
-		var container = E('div', { 'class': 'cbi-map t99-page' }, [
+		// 页面布局（与 Argon v3 卡片体系对齐）
+		var container = E('div', { 'class': 'cbi-map qmodem-page t99-page' }, [
 			E('h2', {}, _('Network Registration')),
 
+			E('fieldset', { 'class': 'cbi-section' }, [
+				E('div', { 'class': 'qmodem-toolbar' }, [
+					E('div', { 'class': 'qmodem-toolbar-main' }, [
+						E('label', { 'class': 'qmodem-toolbar-label', 'for': 't99-module' }, _('Modem')),
+						moduleSelect
+					])
+				])
+			]),
+
+			noticeNode,
+
 			E('fieldset', { 'class': 'cbi-section t99-section', 'aria-label': _('Current Network Status') }, [
-				E('div', { 'class': 't99-module' }, [
-					E('label', { 'for': 't99-module' }, _('Modem')),
-					moduleSelect
-				]),
-				noticeNode,
-				E('table', { 'class': 'table cbi-section-table t99-status', 'aria-label': _('Current Network Status') }, [
+				E('h3', { 'class': 'qmodem-card-title' }, _('Current Network Status')),
+				E('table', { 'class': 'table', 'aria-label': _('Current Network Status') }, [
 					E('tbody', {}, [
-						E('tr', { 'class': 'tr' }, [ E('th', { 'class': 'th', 'scope': 'row' }, _('Data Connection')), cells.connection ]),
-						E('tr', { 'class': 'tr' }, [ E('th', { 'class': 'th', 'scope': 'row' }, _('Network Type')), cells.radio ]),
-						E('tr', { 'class': 'tr' }, [ E('th', { 'class': 'th', 'scope': 'row' }, _('Registration Status')), cells.registration ]),
-						E('tr', { 'class': 'tr' }, [ E('th', { 'class': 'th', 'scope': 'row' }, _('Current Operator')), cells.operator ]),
-						E('tr', { 'class': 'tr' }, [ E('th', { 'class': 'th', 'scope': 'row' }, _('Selection Mode')), cells.selection ]),
-						E('tr', { 'class': 'tr' }, [ E('th', { 'class': 'th', 'scope': 'row' }, _('Cellular Addresses')), cells.address ]),
-						E('tr', { 'class': 'tr' }, [ E('th', { 'class': 'th', 'scope': 'row' }, _('IPv4 Default Exit')), cells.exit ])
+						E('tr', { 'class': 'tr' }, [ E('td', { 'class': 'td left', 'width': '33%' }, _('Data Connection')), cells.connection ]),
+						E('tr', { 'class': 'tr' }, [ E('td', { 'class': 'td left', 'width': '33%' }, _('Network Type')), cells.radio ]),
+						E('tr', { 'class': 'tr' }, [ E('td', { 'class': 'td left', 'width': '33%' }, _('Registration Status')), cells.registration ]),
+						E('tr', { 'class': 'tr' }, [ E('td', { 'class': 'td left', 'width': '33%' }, _('Current Operator')), cells.operator ]),
+						E('tr', { 'class': 'tr' }, [ E('td', { 'class': 'td left', 'width': '33%' }, _('Selection Mode')), cells.selection ]),
+						E('tr', { 'class': 'tr' }, [ E('td', { 'class': 'td left', 'width': '33%' }, _('Cellular Addresses')), cells.address ]),
+						E('tr', { 'class': 'tr' }, [ E('td', { 'class': 'td left', 'width': '33%' }, _('IPv4 Default Exit')), cells.exit ])
 					])
 				]),
-				freshnessNode
+				E('div', { 'class': 't99-status-footer' }, [ freshnessNode ])
 			]),
 
 			E('fieldset', { 'class': 'cbi-section t99-section', 'aria-labelledby': 't99-roaming-title' }, [
-				E('h3', { 'id': 't99-roaming-title' }, _('Data Roaming')),
-				E('label', { 'class': 't99-check' }, [ roamingCheck, ' ', _('Allow Data Roaming') ]),
-				E('p', { 'id': 't99-roaming-help', 'class': 't99-description' },
-					_('When disabled, cellular data is only allowed while registered on the home network. Active roaming sessions will be stopped and dialing is paused when registration status is unknown. Policy is checked every 10 seconds.')),
-				saveBtn
+				E('h3', { 'id': 't99-roaming-title', 'class': 'qmodem-card-title' }, _('Data Roaming')),
+				E('div', { 'class': 'qmodem-section-body' }, [
+					E('label', { 'class': 'qmodem-check-item' }, [ roamingCheck, ' ', _('Allow Data Roaming') ]),
+					E('p', { 'id': 't99-roaming-help', 'class': 't99-description', 'style': 'margin: 0;' },
+						_('When disabled, cellular data is only allowed while registered on the home network. Active roaming sessions will be stopped and dialing is paused when registration status is unknown. Policy is checked every 10 seconds.')),
+					E('div', { 'class': 't99-actions', 'style': 'margin: 0;' }, [ saveBtn ])
+				])
 			]),
 
 			E('fieldset', { 'class': 'cbi-section t99-section', 'aria-labelledby': 't99-operator-title' }, [
-				E('h3', { 'id': 't99-operator-title' }, _('Operator Selection')),
-				E('p', { 'class': 't99-description' },
-					_('Scanning may take several minutes and interrupt cellular connectivity; switching operators temporarily disconnects data. "Available" does not guarantee your SIM is permitted to register; failures automatically fall back to auto selection. Successful manual choices are persisted across reboots.')),
-				E('div', { 'class': 't99-actions' }, [ scanBtn, autoBtn ]),
-				jobNode,
-				E('div', { 'class': 't99-table-wrap' }, [
-					E('table', { 'class': 'table cbi-section-table t99-networks', 'aria-label': _('Scanned Operators') }, [
-						E('thead', {}, [
-							E('tr', { 'class': 'tr table-titles' }, [
-								E('th', { 'class': 'th', 'scope': 'col' }, _('Operator')),
-								E('th', { 'class': 'th', 'scope': 'col' }, _('PLMN Code')),
-								E('th', { 'class': 'th', 'scope': 'col' }, _('Scan Status')),
-								E('th', { 'class': 'th', 'scope': 'col' }, _('Reported Technologies'))
-							])
-						]),
-						networksTbody
-					])
-				]),
-				scanTimeNode,
-				E('div', { 'class': 't99-manual' }, [
-					E('label', { 'for': 't99-target' }, _('Target Operator')),
-					E('div', { 'class': 't99-actions' }, [ targetSelect, manualBtn ])
-				]),
-				E('p', { 'class': 't99-description' },
-					_('Operator selection and data roaming are independent settings. Even if manual registration succeeds, roaming data will remain blocked while data roaming is disabled.'))
+				E('h3', { 'id': 't99-operator-title', 'class': 'qmodem-card-title' }, _('Operator Selection')),
+				E('div', { 'class': 'qmodem-section-body' }, [
+					E('p', { 'class': 't99-description' },
+						_('Scanning may take several minutes and interrupt cellular connectivity; switching operators temporarily disconnects data. "Available" does not guarantee your SIM is permitted to register; failures automatically fall back to auto selection. Successful manual choices are persisted across reboots.')),
+					E('div', { 'class': 't99-actions' }, [ scanBtn, autoBtn ]),
+					jobNode,
+					E('div', { 'class': 't99-table-wrap' }, [
+						E('table', { 'class': 'table cbi-section-table t99-networks', 'aria-label': _('Scanned Operators') }, [
+							E('thead', {}, [
+								E('tr', { 'class': 'tr table-titles' }, [
+									E('th', { 'class': 'th left', 'scope': 'col' }, _('Operator')),
+									E('th', { 'class': 'th left', 'scope': 'col' }, _('PLMN Code')),
+									E('th', { 'class': 'th left', 'scope': 'col' }, _('Scan Status')),
+									E('th', { 'class': 'th left', 'scope': 'col' }, _('Reported Technologies'))
+								])
+							]),
+							networksTbody
+						])
+					]),
+					scanTimeNode,
+					E('div', { 'class': 't99-manual' }, [
+						E('label', { 'for': 't99-target' }, _('Target Operator')),
+						E('div', { 'class': 't99-actions' }, [ targetSelect, manualBtn ])
+					]),
+					E('p', { 'class': 't99-description', 'style': 'margin-top: 0.85rem; margin-bottom: 0;' },
+						_('Operator selection and data roaming are independent settings. Even if manual registration succeeds, roaming data will remain blocked while data roaming is disabled.'))
+				])
 			])
 		]);
 

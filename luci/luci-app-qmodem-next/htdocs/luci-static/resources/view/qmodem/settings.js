@@ -7,6 +7,15 @@
 'require poll';
 'require qmodem.modem_cfg as modemCfg';
 
+if (!document.getElementById('qmodem-next-css')) {
+	document.head.appendChild(E('link', {
+		'id': 'qmodem-next-css',
+		'rel': 'stylesheet',
+		'type': 'text/css',
+		'href': L.resource('qmodem/qmodem-next.css')
+	}));
+}
+
 var callSystemBoard = rpc.declare({
 	object: 'system',
 	method: 'board'
@@ -251,6 +260,7 @@ return view.extend({
 		// Modem Configuration (Device Settings Only)
 		s = m.section(form.GridSection, 'modem-device', _('Modem Devices'));
 		s.anonymous = true;
+		s.nodescriptions = true;
 		s.sortable = true;
 		s.modaltitle = L.bind(function(section_id) {
 			var name = uci.get('qmodem', section_id, 'name');
@@ -435,6 +445,7 @@ return view.extend({
 	s = m.section(form.GridSection, 'modem-slot', _('Modem Slot Configuration'));
 	s.description = _('Configure physical slots for modem installation');
 	s.anonymous = false;
+	s.nodescriptions = true;
 	s.addremove = true;
 	s.sortable = true;
 	s.modaltitle = L.bind(function(section_id) {
@@ -448,11 +459,13 @@ return view.extend({
 	o.value('pcie', _('PCIe'));
 	o.default = 'usb';
 	o.editable = true;
+	o.width = '14%';
 
 	o = s.option(form.Value, 'slot', _('Slot ID'));
 	o.description = _('Physical slot identifier (e.g., 1-1.4 for USB, 0000:01:00.0 for PCIe)');
 	o.rmempty = false;
 	o.editable = true;
+	o.width = '34%';
 	// Add PCIe devices
 	if (this.pcieDevices && this.pcieDevices.length > 0) {
 		this.pcieDevices.forEach(function(device) {
@@ -470,12 +483,14 @@ return view.extend({
 	o.description = _('After setting this option, the first module loaded into this slot will automatically be assigned this default alias.');
 	o.placeholder = _('e.g.') + ' Modem';
 	o.editable = true;
+	o.width = '18%';
 
 	o = s.option(form.Value, 'default_metric', _('Default Metric'));
 	o.description = _('The first module loaded into this slot will automatically be assigned this default metric.');
 	o.datatype = 'range(1,255)';
 	o.placeholder = _('e.g.') + ' 10';
 	o.editable = true;
+	o.width = '14%';
 
 	o = s.option(form.Value, 'sim_led', _('SIM LED'));
 	o.description = _('LED indicator for SIM card status');
@@ -543,6 +558,10 @@ return view.extend({
 	o.placeholder = _('e.g.') + ' 1';
 	o.modalonly = true;
 
-		return m.render();
+		return m.render().then(function(rendered) {
+			if (rendered && rendered.classList)
+				rendered.classList.add('qmodem-page');
+			return rendered;
+		});
 	}
 });

@@ -2,6 +2,16 @@
 'require baseclass';
 'require qmodem.qmodem as qmodem';
 
+function formatSignalNumber(raw) {
+	var n = parseFloat(raw);
+	if (!isFinite(n))
+		return String(raw);
+	var rounded = Math.round(n * 10) / 10;
+	if (Object.is ? Object.is(rounded, -0) : rounded === 0)
+		rounded = 0;
+	return String(rounded);
+}
+
 function progressbar(value, max, min, unit) {
 	var val = parseFloat(value),
 		maximum = parseFloat(max),
@@ -18,9 +28,11 @@ function progressbar(value, max, min, unit) {
 	if (!isFinite(pc)) pc = 0;
 	pc = Math.max(0, Math.min(100, pc));
 
+	var unitStr = unit ? (' ' + unit) : '';
+
 	return E('div', {
 		'class': 'cbi-progressbar',
-		'title': '%s / %s%s (%d%%)'.format(value, max, unit, pc)
+		'title': '%s / %s%s (%d%%)'.format(formatSignalNumber(value), formatSignalNumber(max), unitStr, pc)
 	}, E('div', { 'style': 'width:%.2f%%'.format(pc) }));
 }
 

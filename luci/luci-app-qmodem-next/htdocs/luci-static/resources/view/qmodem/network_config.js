@@ -8,6 +8,15 @@
 'require dom';
 'require poll';
 
+if (!document.getElementById('qmodem-next-css')) {
+	document.head.appendChild(E('link', {
+		'id': 'qmodem-next-css',
+		'rel': 'stylesheet',
+		'type': 'text/css',
+		'href': L.resource('qmodem/qmodem-next.css')
+	}));
+}
+
 var callInitAction = rpc.declare({
 	object: 'luci',
 	method: 'setInitAction',
@@ -72,9 +81,11 @@ return view.extend({
 			var enabled = status.enabled === true || status.enabled === 'true';
 			var running = status.running === true || status.running === 'true';
 			
-			return E('div', { id: 'rc-status-container' }, [
-				E('span', {}, _('Enabled') + ': ' + (enabled ? _('Yes') : _('No'))),
-				E('span', { 'style': 'margin-left: 12px;' }, _('Running') + ': ' + (running ? _('Yes') : _('No')))
+			return E('div', { id: 'rc-status-container', 'class': 'qmodem-btn-group' }, [
+				E('span', { 'class': 'qmodem-pill ' + (enabled ? 'qmodem-pill-success' : 'qmodem-pill-muted') },
+					_('Enabled') + ': ' + (enabled ? _('Yes') : _('No'))),
+				E('span', { 'class': 'qmodem-pill ' + (running ? 'qmodem-pill-success' : 'qmodem-pill-warning') },
+					_('Running') + ': ' + (running ? _('Yes') : _('No')))
 			]);
 		}, this);
 
@@ -146,7 +157,7 @@ return view.extend({
 				);
 			}
 			
-			buttons.push(E('span', { 'style': 'margin: 0 8px;' }, ' | '));
+			buttons.push(E('span', { 'class': 'qmodem-btn-divider', 'aria-hidden': 'true' }));
 
 			// Enabled control: show Enable if not enabled, show Disable if enabled
 			if (!enabled) {
@@ -189,7 +200,7 @@ return view.extend({
 				);
 			}
 			
-			return E('div', { id: 'rc-control-container' }, buttons);
+			return E('div', { id: 'rc-control-container', 'class': 'qmodem-btn-group' }, buttons);
 		}, this);
 
 	// Dial Configuration Section (Per-Modem)
@@ -203,12 +214,12 @@ return view.extend({
 	}, this);
 
 	// Connection Status Indicator
-	o = s.option(form.DummyValue, '_status_indicator', _('Status'));
+	o = s.option(form.DummyValue, '_status_indicator', _('Connect Status'));
 	o.rawhtml = true;
 	o.editable = true;
-	o.width = '60px';
+	o.width = '80px';
 	o.cfgvalue = L.bind(function(section_id) {
-		var color = '#999'; // Gray (default/loading)
+		var dotClass = 'qmodem-dot qmodem-dot-loading';
 		var title = _('Loading...');
 		
 		// Use preloaded data if available
@@ -217,13 +228,13 @@ return view.extend({
 			if (result && result.connection_status !== undefined) {
 				var status = result.connection_status.toString().toLowerCase();
 				if (status === 'yes' || status === 'connected' || status === '1' || status === 'true' || status === true) {
-					color = '#00FF00'; // Green (connected)
+					dotClass = 'qmodem-dot qmodem-dot-online';
 					title = _('Connected');
 				} else if (status === 'no' || status === 'disconnected' || status === '0' || status === 'false' || status === false) {
-					color = '#FF0000'; // Red (disconnected)
+					dotClass = 'qmodem-dot qmodem-dot-offline';
 					title = _('Disconnected');
 				} else {
-					color = '#FFA500'; // Yellow (unknown)
+					dotClass = 'qmodem-dot qmodem-dot-unknown';
 					title = _('Unknown');
 				}
 			}
@@ -231,10 +242,10 @@ return view.extend({
 		
 		return E('div', {
 			'id': 'status-indicator-' + section_id,
-			'style': 'text-align: center;'
+			'class': 'qmodem-status-cell'
 		}, [
 			E('span', {
-				'style': 'display: inline-block; width: 12px; height: 12px; border-radius: 50%; background-color: ' + color + ';',
+				'class': dotClass,
 				'title': title
 			})
 		]);
@@ -293,11 +304,11 @@ return view.extend({
 			}
 			
 			return E('div', { 
-				'class': 'cbi-value-field', 
+				'class': 'qmodem-btn-group', 
 				'id': 'dial-controls-' + section_id,
 				'data-section': section_id
 			}, [
-				E('span', {}, _('Loading...'))
+				E('span', { 'class': 'qmodem-muted' }, _('Loading...'))
 			]);
 		};
 
@@ -538,6 +549,8 @@ return view.extend({
 	o.modalonly = true;
 
 	return m.render().then(L.bind(function(rendered) {
+			if (rendered && rendered.classList)
+				rendered.classList.add('qmodem-page');
 			// Update dial controls for all modems
 			this.updateAllDialControls();
 			// Update connection status indicators
@@ -666,39 +679,37 @@ return view.extend({
 			}
 			this.connectionStatusData[section_id] = result;
 			
-			var color = '#FFA500'; // Yellow (default for error/unknown)
+			var dotClass = 'qmodem-dot qmodem-dot-unknown';
 			var title = _('Unknown');
 
 			if (result && result.connection_status !== undefined) {
 				var status = result.connection_status;
 				status = status.toString().toLowerCase();
 				if (status === 'yes' || status === 'connected' || status === '1' || status === 'true' || status === true) {
-					color = '#00FF00'; // Green (connected)
+					dotClass = 'qmodem-dot qmodem-dot-online';
 					title = _('Connected');
 				} else if (status === 'no' || status === 'disconnected' || status === '0' || status === 'false' || status === false) {
-					color = '#FF0000'; // Red (disconnected)
+					dotClass = 'qmodem-dot qmodem-dot-offline';
 					title = _('Disconnected');
 				}
 			}
 
-			// Update the dot color
 			while (container.firstChild) {
 				container.removeChild(container.firstChild);
 			}
 			container.appendChild(
 				E('span', {
-					'style': 'display: inline-block; width: 12px; height: 12px; border-radius: 50%; background-color: ' + color + ';',
+					'class': dotClass,
 					'title': title
 				})
 			);
 		}, this)).catch(function(err) {
-			// On error, show yellow dot
 			while (container.firstChild) {
 				container.removeChild(container.firstChild);
 			}
 			container.appendChild(
 				E('span', {
-					'style': 'display: inline-block; width: 12px; height: 12px; border-radius: 50%; background-color: #FFA500;',
+					'class': 'qmodem-dot qmodem-dot-unknown',
 					'title': _('Error: ') + err.message
 				})
 			);
@@ -745,10 +756,12 @@ return view.extend({
 				var enabled = status.enabled === true || status.enabled === 'true';
 				var running = status.running === true || status.running === 'true';
 
-				statusContainer.appendChild(E('div', {}, [
-					E('span', {}, _('Enabled') + ': ' + (enabled ? _('Yes') : _('No'))),
-					E('span', { 'style': 'margin-left: 12px;' }, _('Running') + ': ' + (running ? _('Yes') : _('No')))
-				]));
+				statusContainer.appendChild(E('span', {
+					'class': 'qmodem-pill ' + (enabled ? 'qmodem-pill-success' : 'qmodem-pill-muted')
+				}, _('Enabled') + ': ' + (enabled ? _('Yes') : _('No'))));
+				statusContainer.appendChild(E('span', {
+					'class': 'qmodem-pill ' + (running ? 'qmodem-pill-success' : 'qmodem-pill-warning')
+				}, _('Running') + ': ' + (running ? _('Yes') : _('No'))));
 
 				// Update control buttons
 				while (controlContainer.firstChild) {
@@ -816,7 +829,7 @@ return view.extend({
 					);
 				}
 
-				buttons.push(E('span', { 'style': 'margin: 0 8px;' }, ' | '));
+				buttons.push(E('span', { 'class': 'qmodem-btn-divider', 'aria-hidden': 'true' }));
 
 				// Enabled control: show Enable if not enabled, show Disable if enabled
 				if (!enabled) {
@@ -941,7 +954,7 @@ return view.extend({
 					);
 				} else {
 					container.appendChild(
-							E('textarea', { 'class': 'dial-log-content','readonly':'readonly','rows':'20','maxlength':'160' }, result.log)
+						E('textarea', { 'class': 'dial-log-content', 'readonly': 'readonly', 'rows': '20' }, result.log)
 					);
 				}
 			} else {

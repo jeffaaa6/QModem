@@ -1,417 +1,802 @@
-/* QModem Next - Additional Styles */
+/* QModem Next - 统一作用域样式（兼容 Argon v3 亮/暗色与 Design 主题，不污染全局 LuCI 样式） */
 
 .compat-progressbar {
-	border: 1px solid var(--border-color-high, var(--progressbarColor, var(--background-color)));
-	border-radius: 3px;
+	border: 1px solid var(--border-color, var(--border-color-high, rgba(127, 127, 127, 0.25)));
+	border-radius: var(--radius-pill, 999px);
 	position: relative;
 	min-width: 170px;
 	height: 8px;
-	margin: 1.4em 0 4px 0;
-	background: var(--background-color-medium, var(--progressbarColor));
+	margin: 1.5em 0 4px 0;
+	background: var(--progress-bg, var(--background-color-medium, rgba(127, 127, 127, 0.16)));
 }
 
 .compat-progressbar > div {
-	background: var(--progressbar, var(--primary, var(--primary-color-medium)));
+	background: var(--progress-fill, var(--primary, var(--primary-color-medium, #5568d8)));
 	height: 100%;
-	transition: width .25s ease-in;
+	transition: width 0.25s ease-in;
 	width: 0%;
-	border-radius: 2px;
+	border-radius: inherit;
 }
 
 .compat-progressbar::before {
 	position: absolute;
-	top: -1.4em;
+	top: -1.45em;
 	left: 0;
 	content: attr(title);
-	white-space: pre;
+	font-size: 0.8em;
+	color: var(--text-strong, var(--text-color-high, inherit));
+	white-space: nowrap;
 	overflow: hidden;
 	text-overflow: ellipsis;
+	max-width: 100%;
 }
 
-/* Advanced Config Tab Styles */
-.cbi-tabmenu {
-	list-style: none;
-	padding: 0;
-	margin: 0 0 1em 0;
-	display: flex;
-	flex-wrap: wrap;
-	border-bottom: 2px solid var(--border-color-medium, #cccccc);
+/* ===== 页面基础布局与 Argon v3 兼容修正 ===== */
+.qmodem-page {
+	--qm-surface: var(--surface-color, var(--background-color-high, #ffffff));
+	--qm-surface-muted: var(--surface-muted, var(--background-color-medium, rgba(127, 127, 127, 0.08)));
+	--qm-surface-inset: var(--surface-inset, var(--input-bg, rgba(127, 127, 127, 0.06)));
+	--qm-border: var(--border-color, var(--border-color-medium, rgba(127, 127, 127, 0.22)));
+	--qm-border-subtle: var(--border-subtle, var(--border-color-low, rgba(127, 127, 127, 0.14)));
+	--qm-text: var(--text-color, var(--text-color-high, inherit));
+	--qm-text-strong: var(--text-strong, var(--text-color-high, inherit));
+	--qm-muted: var(--muted-text, var(--text-color-secondary, #6b7280));
+	--qm-primary: var(--primary, var(--primary-color-medium, #5568d8));
+	--qm-on-primary: var(--text-on-accent, #ffffff);
+	--qm-success: var(--success, #2dce89);
+	--qm-warning: var(--warning, #fb6340);
+	--qm-danger: var(--danger, #f5365c);
+	--qm-radius-card: var(--radius-card, 0.5rem);
+	--qm-radius-ctrl: var(--radius-control, 0.375rem);
+	--qm-inset-y: var(--field-gap, 0.85rem);
+	--qm-inset-x: var(--section-inset, 1.25rem);
 }
 
-.cbi-tabmenu li {
-	padding: 0.5rem 1rem;
-	margin: 0 0.25rem -2px 0;
-	cursor: pointer;
-	border: 1px solid transparent;
-	border-radius: 4px 4px 0 0;
-	background: var(--background-color-medium, #f5f5f5);
-	transition: all 0.2s;
+/* 修复 Argon v3 将非顶层 .alert-message 限制为 20rem 窄块的问题 */
+.qmodem-page .alert-message {
+	position: static;
+	left: auto;
+	top: auto;
+	transform: none;
+	z-index: auto;
+	width: auto;
+	max-width: 100%;
+	margin: 0 0 var(--section-gap, 1rem) 0;
+	box-sizing: border-box;
+	font-weight: 500;
+	line-height: 1.5;
 }
 
-.cbi-tabmenu li.cbi-tab {
-	background: var(--background-color-high, #ffffff);
-	border-color: var(--border-color-medium, #cccccc);
-	border-bottom-color: var(--background-color-high, #ffffff);
-	font-weight: bold;
-	color: var(--primary-color-medium, #0066cc);
+.qmodem-page .cbi-section .alert-message {
+	margin: 0.75rem 0 0 0;
 }
 
-.cbi-tabmenu li.cbi-tab-disabled {
-	color: var(--text-color-secondary, #666666);
+.qmodem-page .cbi-section {
+	margin-bottom: var(--section-gap, 1rem);
 }
 
-.cbi-tabmenu li.cbi-tab-disabled:hover {
-	background: var(--background-color-high, #e8e8e8);
-	border-color: var(--border-color-low, #dddddd);
+.qmodem-page .cbi-section:last-child {
+	margin-bottom: 0;
 }
 
-/* Dial Mode Radio Buttons and Network Preference Checkboxes */
-.cbi-value-field input[type="radio"],
-.cbi-value-field input[type="checkbox"] {
-	margin-right: 8px;
-	cursor: pointer;
-}
-
-.cbi-value-field label {
-	cursor: pointer;
-	user-select: none;
-}
-
-/* Lock Band Styles */
-.band-container {
-	display: flex;
-	align-items: center;
-	margin: 5px 15px 5px 0;
-	min-width: 100px;
-}
-
-#lockband_content_modem h3 {
-	color: var(--primary-color-medium, #0066cc);
-	border-bottom: 1px solid var(--border-color-low, #e0e0e0);
-	padding-bottom: 5px;
-}
-
-/* Neighbor Cell Table Styles */
-#neighbor_list_modem h4 {
-	color: var(--primary-color-medium, #0066cc);
-	margin: 10px 0 5px 0;
-	font-size: 1em;
-	font-weight: bold;
-}
-
-.cbi-section-table .label {
-	display: inline-block;
-	padding: 2px 8px;
-	border-radius: 3px;
-	font-weight: bold;
-	font-size: 0.9em;
-}
-
-.cbi-section-table-row:hover {
-	background-color: var(--background-color-medium, #f5f5f5);
-}
-
-/* SMS Interface Styles */
-.sms-conversations {
-	margin: 20px 0;
-}
-
-.sms-conversation-header {
+/* 卡片标准标题与内边距区（高权重覆盖 Argon .cbi-section > h3:first-child 的 display: block） */
+.qmodem-page .cbi-section > h3.qmodem-card-title:first-child,
+.qmodem-page .qmodem-card-title {
+	font-size: 1.05rem;
+	font-weight: 600;
+	line-height: 1.4;
+	margin: 0;
+	padding: var(--qm-inset-y) var(--qm-inset-x);
+	color: var(--qm-text-strong);
+	border-bottom: 1px solid var(--qm-border-subtle);
 	display: flex;
 	align-items: center;
-	margin-bottom: 10px;
+	justify-content: space-between;
+	gap: 0.75rem;
+	width: 100%;
+	box-sizing: border-box;
 }
 
-.sms-messages-area {
-	max-height: 500px;
-	overflow-y: auto;
-	border: 1px solid var(--border-color-medium, #cccccc);
-	border-radius: 4px;
-	padding: 15px;
-	background: var(--background-color-high, #f9f9f9);
-}
-
-.sms-messages-list {
+.qmodem-page .qmodem-section-body {
+	padding: var(--qm-inset-y) var(--qm-inset-x);
 	display: flex;
 	flex-direction: column;
-	gap: 10px;
+	gap: var(--field-gap, 0.9rem);
 }
 
-.sms-message-wrapper {
-	display: flex;
-	width: 100%;
+/* 防止 flex 列布局将直接子按钮拉伸为 100% 满宽 */
+.qmodem-page .qmodem-section-body > button,
+.qmodem-page .qmodem-section-body > .btn,
+.qmodem-page .qmodem-section-body > .cbi-button,
+.qmodem-page .qmodem-subblock > button,
+.qmodem-page .qmodem-subblock > .btn,
+.qmodem-page .qmodem-subblock > .cbi-button {
+	align-self: flex-start;
+	width: auto;
 }
 
-.sms-message-wrapper-left {
-	justify-content: flex-start;
-}
-
-.sms-message-wrapper-right {
-	justify-content: flex-end;
-}
-
-.sms-message-bubble {
-	max-width: 70%;
-	padding: 10px 15px;
-	border-radius: 12px;
-	box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1);
-	word-wrap: break-word;
-}
-
-.sms-message-received {
-	background: var(--background-color-high, #ffffff);
-	border: 1px solid var(--border-color-low, #e0e0e0);
-	border-top-left-radius: 2px;
-}
-
-.sms-message-sent {
-	background: var(--primary-color-medium, #0066cc);
-	color: white;
-	border-top-right-radius: 2px;
-}
-
-.sms-message-content {
-	margin-bottom: 5px;
-	line-height: 1.4;
-	white-space: pre-wrap;
-}
-
-.sms-message-meta {
-	font-size: 11px;
-	color: var(--text-color-secondary, #666666);
-	display: flex;
-	align-items: center;
-	flex-wrap: wrap;
-}
-
-.sms-message-sent .sms-message-meta {
-	color: rgba(255, 255, 255, 0.8);
-}
-
-.sms-message-time {
-	font-style: italic;
-}
-
-.sms-message-info {
-	font-size: 10px;
-	padding: 1px 4px;
-	background: var(--background-color-medium, #f0f0f0);
-	border-radius: 3px;
-}
-
-.sms-message-sent .sms-message-info {
-	background: rgba(255, 255, 255, 0.2);
-}
-
-.sms-message-warning {
-	font-size: 10px;
-	font-weight: bold;
-}
-
-/* Character counter colors */
-#sms-char-counter {
-	font-weight: bold;
-}
-
-/* Collapsible Section Styles */
-.cbi-section.collapsible > legend,
-.cbi-section.collapsible > .panel-title {
-	cursor: pointer;
-	user-select: none;
-	position: relative;
-	padding-right: 30px;
-}
-
-.cbi-section.collapsible > legend::after,
-.cbi-section.collapsible > .panel-title::after {
-	content: '▼';
-	position: absolute;
-	right: 10px;
-	top: 50%;
-	transform: translateY(-50%);
-	font-size: 0.8em;
-	transition: transform 0.2s ease;
-}
-
-.cbi-section.collapsible.collapsed > legend::after,
-.cbi-section.collapsible.collapsed > .panel-title::after {
-	transform: translateY(-50%) rotate(-90deg);
-}
-
-.cbi-section.collapsible.collapsed > table,
-.cbi-section.collapsible.collapsed > div:not(.panel-title) {
-	display: none;
-}
-
-/* Draggable Section Styles */
-.cbi-section.draggable {
-	cursor: move;
-	transition: box-shadow 0.2s ease;
-}
-
-.cbi-section.draggable.dragging {
-	opacity: 0.5;
-	box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
-}
-
-.cbi-section.draggable.drag-over {
-	border-top: 3px solid var(--primary-color-medium, #0066cc);
-}
-
-.cbi-section.draggable > legend,
-.cbi-section.draggable > .panel-title {
-	padding-left: 30px;
-	position: relative;
-}
-
-.cbi-section.draggable > legend::before,
-.cbi-section.draggable > .panel-title::before {
-	content: '≡';
-	position: absolute;
-	left: 10px;
-	top: 50%;
-	transform: translateY(-50%);
-	font-size: 1.2em;
-	color: var(--text-color-secondary, #888888);
-}
-
-/* Copyright Display Styles */
-.copyright-section {
-	background: var(--background-color-medium, #f9f9f9);
-	border: 1px solid var(--border-color-low, #e0e0e0);
-	border-radius: 4px;
-	padding: 10px 15px;
-	margin: 10px 0;
-	font-size: 0.9em;
-	color: var(--text-color-secondary, #666666);
-	text-align: center;
-}
-
-/* T99W368 Network Registration Styles */
-.t99-page .t99-section {
-	min-width: 0;
-	margin: 0 0 1.25rem;
-	padding: 1.25rem;
-}
-
-.t99-page .t99-section > h3 {
-	margin: 0 0 1rem;
-}
-
-.t99-section .t99-module {
-	display: flex;
-	align-items: center;
-	flex-wrap: wrap;
-	gap: 0.75rem 1.25rem;
-	margin-bottom: 1.25rem;
-}
-
-.t99-section .t99-module select {
-	flex: 1 1 16rem;
-	max-width: 32rem;
-}
-
-.t99-section .t99-status th {
-	width: 12rem;
-	text-align: left;
-	font-weight: 500;
-}
-
-.t99-section .t99-status th,
-.t99-section .t99-status td {
-	padding: 0.65rem 0.9rem;
-}
-
-.t99-section .t99-status td {
-	overflow-wrap: anywhere;
-	text-align: left;
-}
-
-.t99-section .t99-check {
-	display: inline-flex;
-	align-items: center;
-	gap: 0.6rem;
-	min-height: 2.25rem;
-	cursor: pointer;
-}
-
-.t99-section .t99-check input {
+.qmodem-page .qmodem-section-body > .cbi-section-descr {
+	padding: 0 0 0.25rem 0;
 	margin: 0;
+	color: var(--qm-muted);
 }
 
-.t99-section .t99-actions {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 0.75rem;
-	align-items: center;
-	margin: 0.9rem 0;
+/* 统一自定义表单行距，覆盖 Argon .cbi-value 的 2.4rem 过大行高并消除双倍左右内边距 */
+.qmodem-page .qmodem-section-body .cbi-value {
+	padding: 0;
+	margin: 0;
+	line-height: 1.55;
+	align-items: flex-start;
 }
 
-.t99-section .t99-actions select {
-	max-width: 32rem;
-	flex: 1 1 16rem;
+.qmodem-page .qmodem-section-body .cbi-value > .cbi-value-title {
+	padding-block: 0.45rem;
+	line-height: 1.5;
 }
 
-.t99-section .t99-manual {
-	margin-top: 1.25rem;
+.qmodem-page .qmodem-section-body .cbi-value > .cbi-value-field {
+	padding: 0.25rem 0;
+	line-height: 1.55;
 }
 
-.t99-section .t99-manual > label {
-	display: block;
-	margin-bottom: 0.4rem;
-	font-weight: 500;
-}
-
-.t99-section .t99-table-wrap {
-	overflow-x: auto;
-}
-
-.t99-section .t99-networks {
-	width: 100%;
-	table-layout: fixed;
-}
-
-.t99-section .t99-networks th,
-.t99-section .t99-networks td {
-	padding: 0.75rem 0.65rem;
-	text-align: left;
-	overflow-wrap: anywhere;
-}
-
-.t99-section .t99-networks th:nth-child(1) { width: 28%; }
-.t99-section .t99-networks th:nth-child(2) { width: 18%; }
-.t99-section .t99-networks th:nth-child(3) { width: 16%; }
-
-.t99-section .t99-description {
-	max-width: 72ch;
-	margin: 0.65rem 0 1rem;
+.qmodem-page .qmodem-section-body .cbi-value > .cbi-value-field > strong,
+.qmodem-page .qmodem-section-body .cbi-value > .cbi-value-field > span {
+	display: inline-block;
+	padding-top: 0.2rem;
 	line-height: 1.6;
 }
 
-.t99-section [role="status"] {
-	min-height: 1.4em;
-	overflow-wrap: anywhere;
+.qmodem-page .qmodem-muted {
+	color: var(--qm-muted);
+	font-size: 0.875rem;
+	line-height: 1.5;
 }
 
-.t99-section p:empty {
+.qmodem-page .qmodem-mono {
+	font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+/* ===== 顶部工具栏（模组选择器 + 状态/操作） ===== */
+.qmodem-page .qmodem-toolbar {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	flex-wrap: wrap;
+	gap: 0.75rem 1.25rem;
+	padding: var(--qm-inset-y) var(--qm-inset-x);
+}
+
+.qmodem-page .qmodem-toolbar-main {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 0.65rem 1rem;
+	flex: 1 1 18rem;
+	min-width: 0;
+}
+
+.qmodem-page .qmodem-toolbar-label {
+	font-weight: 600;
+	color: var(--qm-text-strong);
+	white-space: nowrap;
+}
+
+.qmodem-page .qmodem-toolbar-main select {
+	flex: 0 1 20rem;
+	min-width: 12rem;
+	max-width: 100%;
+}
+
+.qmodem-page .qmodem-toolbar-meta {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 0.5rem;
+	margin-left: auto;
+	color: var(--qm-muted);
+	font-size: 0.85rem;
+}
+
+/* ===== 统一按钮组与徽章 ===== */
+.qmodem-page .qmodem-btn-group {
+	display: inline-flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.5rem;
+}
+
+.qmodem-page .qmodem-btn-divider {
+	display: inline-block;
+	width: 1px;
+	height: 1.25rem;
+	background: var(--qm-border);
+	margin: 0 0.25rem;
+}
+
+.qmodem-page .qmodem-pill {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.3rem;
+	padding: 0.15rem 0.6rem;
+	border-radius: var(--radius-pill, 999px);
+	font-size: 0.8rem;
+	font-weight: 600;
+	line-height: 1.4;
+	white-space: nowrap;
+}
+
+.qmodem-page .qmodem-pill-success {
+	background: rgba(45, 206, 137, 0.16);
+	color: var(--qm-success);
+}
+
+.qmodem-page .qmodem-pill-warning {
+	background: rgba(251, 99, 64, 0.16);
+	color: var(--qm-warning);
+}
+
+.qmodem-page .qmodem-pill-info {
+	background: rgba(85, 104, 216, 0.15);
+	color: var(--qm-primary);
+}
+
+.qmodem-page .qmodem-pill-muted {
+	background: var(--qm-surface-muted);
+	color: var(--qm-muted);
+}
+
+.qmodem-page .qmodem-badge-unread {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 1.25rem;
+	height: 1.25rem;
+	padding: 0 0.35rem;
+	margin-left: 0.45rem;
+	border-radius: 999px;
+	background: var(--qm-danger);
+	color: #ffffff;
+	font-size: 0.72rem;
+	font-weight: 600;
+	line-height: 1;
+}
+
+/* 在线状态柔和指示点（网络配置页） */
+.qmodem-page .qmodem-status-cell {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 0.4rem;
+}
+
+.qmodem-page .qmodem-dot {
+	display: inline-block;
+	width: 10px;
+	height: 10px;
+	border-radius: 50%;
+	flex: 0 0 auto;
+}
+
+.qmodem-page .qmodem-dot-online {
+	background-color: #2dce89;
+	box-shadow: 0 0 0 3px rgba(45, 206, 137, 0.22);
+}
+
+.qmodem-page .qmodem-dot-offline {
+	background-color: #f5365c;
+	box-shadow: 0 0 0 3px rgba(245, 54, 92, 0.2);
+}
+
+.qmodem-page .qmodem-dot-unknown {
+	background-color: #fb6340;
+	box-shadow: 0 0 0 3px rgba(251, 99, 64, 0.2);
+}
+
+.qmodem-page .qmodem-dot-loading {
+	background-color: #94a3b8;
+	box-shadow: 0 0 0 3px rgba(148, 163, 184, 0.2);
+}
+
+/* ===== 概览页：可折叠与手柄拖拽卡片 ===== */
+.qmodem-page .qmodem-info-card {
+	transition: box-shadow 0.2s ease, opacity 0.2s ease;
+}
+
+.qmodem-page .qmodem-info-card.dragging {
+	opacity: 0.55;
+}
+
+.qmodem-page .qmodem-info-card.drag-over {
+	box-shadow: 0 -3px 0 0 var(--qm-primary) inset, var(--section-shadow, 0 2px 8px rgba(0, 0, 0, 0.06));
+}
+
+.qmodem-page .cbi-section > h3.qmodem-card-header:first-child,
+.qmodem-page .qmodem-card-header {
+	display: flex;
+	align-items: center;
+	gap: 0.6rem;
+	width: 100%;
+	box-sizing: border-box;
+	margin: 0;
+	padding: var(--qm-inset-y) var(--qm-inset-x);
+	font-size: 1.05rem;
+	font-weight: 600;
+	line-height: 1.4;
+	color: var(--qm-text-strong);
+	cursor: pointer;
+	user-select: none;
+	border-bottom: 1px solid var(--qm-border-subtle);
+	transition: background-color 0.15s ease;
+	border-radius: var(--qm-radius-card) var(--qm-radius-card) 0 0;
+}
+
+.qmodem-page .cbi-section > h3.qmodem-card-header:first-child:hover,
+.qmodem-page .qmodem-card-header:hover {
+	background: var(--qm-surface-muted);
+}
+
+.qmodem-page .qmodem-info-card.collapsed > h3.qmodem-card-header:first-child,
+.qmodem-page .qmodem-info-card.collapsed .qmodem-card-header {
+	border-bottom-color: transparent;
+	border-radius: var(--qm-radius-card);
+}
+
+.qmodem-page .qmodem-drag-handle {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 1.25rem;
+	height: 1.25rem;
+	color: var(--qm-muted);
+	cursor: grab;
+	flex: 0 0 auto;
+	opacity: 0.65;
+	font-size: 0.95rem;
+	letter-spacing: -1px;
+}
+
+.qmodem-page .qmodem-drag-handle:hover {
+	opacity: 1;
+	color: var(--qm-primary);
+}
+
+.qmodem-page .qmodem-drag-handle:active {
+	cursor: grabbing;
+}
+
+.qmodem-page .qmodem-card-header-text {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+.qmodem-page .qmodem-collapse-icon {
+	display: inline-block;
+	width: 0.55rem;
+	height: 0.55rem;
+	border-right: 2px solid var(--qm-muted);
+	border-bottom: 2px solid var(--qm-muted);
+	transform: rotate(45deg);
+	transition: transform 0.2s ease;
+	flex: 0 0 auto;
+	margin-right: 0.2rem;
+	margin-top: -0.2rem;
+}
+
+.qmodem-page .qmodem-info-card.collapsed .qmodem-collapse-icon {
+	transform: rotate(-45deg);
+	margin-top: 0;
+}
+
+.qmodem-page .qmodem-info-card.collapsed > table,
+.qmodem-page .qmodem-info-card.collapsed > .qmodem-card-body {
 	display: none;
 }
 
-.t99-section .t99-muted {
-	margin: 0.85rem 0 0;
-	font-size: 0.875rem;
+.qmodem-page .qmodem-copyright {
+	margin-top: 0.5rem;
+	padding: 0.5rem 0.25rem;
+	font-size: 0.8rem;
+	color: var(--qm-muted);
+	text-align: center;
+	opacity: 0.85;
+}
+
+/* ===== 高级配置页（原生 Argon Tab 配合清洁面板） ===== */
+.qmodem-page .qmodem-tab-panel {
+	margin-top: 0;
+}
+
+.qmodem-page .qmodem-tab-panel > .cbi-section {
+	border-top-left-radius: 0;
+}
+
+.qmodem-page .qmodem-option-list {
+	display: flex;
+	flex-direction: column;
+	gap: 0.45rem;
+}
+
+.qmodem-page .qmodem-check-item {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.5rem;
+	cursor: pointer;
+	user-select: none;
+	line-height: 1.45;
+	min-height: 1.75rem;
+}
+
+/* 重置 Argon 对 label > input[type="checkbox"] 的 top: 0.4rem / right: 0.2rem 偏移 */
+.qmodem-page .qmodem-check-item > input[type="checkbox"],
+.qmodem-page .qmodem-check-item > input[type="radio"] {
+	position: static;
+	top: auto;
+	right: auto;
+	margin: 0;
+	vertical-align: middle;
+	flex: 0 0 auto;
+	cursor: pointer;
+}
+
+.qmodem-page .qmodem-subblock {
+	display: flex;
+	flex-direction: column;
+	gap: var(--field-gap, 0.9rem);
+	padding-top: 1.15rem;
+	margin-top: 0.35rem;
+	border-top: 1px solid var(--qm-border-subtle);
+}
+
+.qmodem-page .qmodem-subblock:first-child {
+	padding-top: 0;
+	margin-top: 0;
+	border-top: 0;
+}
+
+.qmodem-page .qmodem-subblock-title {
+	margin: 0;
+	padding-left: 0.6rem;
+	border-left: 3px solid var(--qm-primary);
+	font-size: 0.95rem;
+	font-weight: 600;
+	line-height: 1.35;
+	color: var(--qm-text-strong);
+}
+
+.qmodem-page .qmodem-band-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+	gap: 0.55rem 1rem;
+	width: 100%;
+	padding-top: 0.2rem;
+}
+
+.qmodem-page .qmodem-band-active {
+	color: var(--qm-primary);
+	word-break: break-word;
+	line-height: 1.6;
+}
+
+.qmodem-page .qmodem-cell-attrs {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.25rem 0.85rem;
 	line-height: 1.5;
-	opacity: 0.8;
+}
+
+/* ===== AT 调试页 ===== */
+.qmodem-page .qmodem-input-row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.5rem;
+	width: 100%;
+}
+
+.qmodem-page .qmodem-input-row input[type="text"] {
+	flex: 1 1 16rem;
+	min-width: 12rem;
+	max-width: 34rem;
+}
+
+.qmodem-page .qmodem-terminal-output {
+	width: 100%;
+	min-height: 16rem;
+	padding: 0.75rem 0.9rem;
+	border: 1px solid var(--qm-border);
+	border-radius: var(--qm-radius-ctrl);
+	background: var(--qm-surface-inset);
+	color: var(--log-text, var(--qm-text));
+	font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+	font-size: 0.85rem;
+	line-height: 1.55;
+	white-space: pre-wrap;
+	overflow-y: auto;
+	box-sizing: border-box;
+	resize: vertical;
+}
+
+.qmodem-page .qmodem-quick-cmds {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.45rem;
+	align-items: center;
+}
+
+.qmodem-page .qmodem-port-lines {
+	display: flex;
+	flex-direction: column;
+	gap: 0.3rem;
+	line-height: 1.5;
+}
+
+/* ===== 短信页面与会话气泡（亮/暗色全兼容） ===== */
+.qmodem-page .qmodem-details {
+	overflow: hidden;
+}
+
+.qmodem-page .qmodem-details > summary {
+	list-style: none;
+	cursor: pointer;
+	user-select: none;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	padding: var(--qm-inset-y) var(--qm-inset-x);
+	font-size: 1rem;
+	font-weight: 600;
+	color: var(--qm-text-strong);
+	transition: background-color 0.15s ease;
+}
+
+.qmodem-page .qmodem-details > summary::-webkit-details-marker {
+	display: none;
+}
+
+.qmodem-page .qmodem-details > summary:hover {
+	background: var(--qm-surface-muted);
+}
+
+.qmodem-page .qmodem-details > summary::after {
+	content: '';
+	width: 0.5rem;
+	height: 0.5rem;
+	border-right: 2px solid var(--qm-muted);
+	border-bottom: 2px solid var(--qm-muted);
+	transform: rotate(-45deg);
+	transition: transform 0.2s ease;
+	margin-right: 0.2rem;
+}
+
+.qmodem-page .qmodem-details[open] > summary {
+	border-bottom: 1px solid var(--qm-border-subtle);
+}
+
+.qmodem-page .qmodem-details[open] > summary::after {
+	transform: rotate(45deg);
+}
+
+.qmodem-page .sms-table-row {
+	cursor: pointer;
+	transition: background-color 0.15s ease;
+}
+
+.qmodem-page .sms-table-row:hover {
+	background-color: var(--qm-surface-muted);
+}
+
+.qmodem-page .sms-unread-conversation {
+	font-weight: 600;
+}
+
+.qmodem-page .sms-conversation-header {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 0.75rem;
+	margin-bottom: var(--section-gap, 1rem);
+}
+
+.qmodem-page .sms-conversation-header h2 {
+	margin: 0;
+}
+
+.qmodem-page .sms-messages-area {
+	max-height: 520px;
+	overflow-y: auto;
+	border: 1px solid var(--qm-border-subtle);
+	border-radius: var(--qm-radius-card);
+	padding: 1rem;
+	background: var(--qm-surface-inset);
+	margin-bottom: var(--section-gap, 1rem);
+}
+
+.qmodem-page .sms-messages-list {
+	display: flex;
+	flex-direction: column;
+	gap: 0.75rem;
+}
+
+.qmodem-page .sms-message-wrapper {
+	display: flex;
+	width: 100%;
+}
+
+.qmodem-page .sms-message-wrapper-left {
+	justify-content: flex-start;
+}
+
+.qmodem-page .sms-message-wrapper-right {
+	justify-content: flex-end;
+}
+
+.qmodem-page .sms-message-bubble {
+	max-width: min(76%, 40rem);
+	padding: 0.7rem 0.95rem;
+	border-radius: 12px;
+	box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+	word-wrap: break-word;
+	overflow-wrap: anywhere;
+}
+
+.qmodem-page .sms-message-received {
+	background: var(--qm-surface);
+	color: var(--qm-text);
+	border: 1px solid var(--qm-border-subtle);
+	border-top-left-radius: 3px;
+}
+
+.qmodem-page .sms-message-sent {
+	background: var(--qm-primary);
+	color: var(--qm-on-primary);
+	border-top-right-radius: 3px;
+}
+
+.qmodem-page .sms-message-content {
+	margin-bottom: 0.35rem;
+	line-height: 1.5;
+	white-space: pre-wrap;
+}
+
+.qmodem-page .sms-message-meta {
+	font-size: 0.75rem;
+	color: var(--qm-muted);
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 0.5rem;
+}
+
+.qmodem-page .sms-message-sent .sms-message-meta {
+	color: var(--qm-on-primary);
+	opacity: 0.85;
+}
+
+.qmodem-page .sms-message-info {
+	font-size: 0.7rem;
+	padding: 0.1rem 0.4rem;
+	background: var(--qm-surface-muted);
+	border-radius: 3px;
+}
+
+.qmodem-page .sms-message-sent .sms-message-info {
+	background: rgba(255, 255, 255, 0.2);
+}
+
+.qmodem-page .sms-message-warning {
+	font-weight: 600;
+	color: var(--qm-warning);
+}
+
+.qmodem-page .sms-message-failed {
+	font-weight: 600;
+	color: var(--qm-danger);
+}
+
+.qmodem-page .sms-delete-btn {
+	font-size: 0.72rem;
+	padding: 0.15rem 0.45rem;
+	min-height: auto;
+	line-height: 1.3;
+}
+
+#sms-char-counter,
+#new-conversation-counter {
+	font-weight: 600;
+}
+
+.qmodem-counter-warn {
+	color: var(--qm-warning);
+}
+
+.qmodem-counter-danger {
+	color: var(--qm-danger);
+}
+
+/* ===== T99W368 网络注册页（与 Argon 卡片对齐） ===== */
+.t99-page .t99-section {
+	min-width: 0;
+}
+
+.t99-page .t99-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.65rem;
+	align-items: center;
+	margin: 0.75rem 0;
+}
+
+.t99-page .t99-actions select {
+	max-width: 30rem;
+	flex: 1 1 16rem;
+}
+
+.t99-page .t99-manual {
+	margin-top: 1.1rem;
+}
+
+.t99-page .t99-manual > label {
+	display: block;
+	margin-bottom: 0.4rem;
+	font-weight: 600;
+	color: var(--qm-text-strong);
+}
+
+.t99-page .t99-table-wrap {
+	overflow-x: auto;
+	margin-top: 0.5rem;
+	border: 1px solid var(--qm-border-subtle);
+	border-radius: var(--qm-radius-ctrl);
+}
+
+.t99-page .t99-networks {
+	width: 100%;
+	table-layout: fixed;
+	margin: 0;
+}
+
+.t99-page .t99-networks th:nth-child(1) { width: 28%; }
+.t99-page .t99-networks th:nth-child(2) { width: 18%; }
+.t99-page .t99-networks th:nth-child(3) { width: 16%; }
+
+.t99-page .t99-description {
+	max-width: 76ch;
+	margin: 0 0 0.85rem 0;
+	padding: 0;
+	line-height: 1.6;
+	color: var(--qm-muted);
+}
+
+.t99-page [role="status"]:empty,
+.t99-page p:empty {
+	display: none;
+}
+
+.t99-page .t99-muted {
+	margin: 0.65rem 0 0;
+	padding: 0;
+	font-size: 0.84rem;
+	line-height: 1.5;
+	color: var(--qm-muted);
+}
+
+.t99-page .t99-status-footer {
+	padding: 0.6rem var(--qm-inset-x) 0.85rem;
+	border-top: 1px solid var(--qm-border-subtle);
 }
 
 @media (max-width: 600px) {
-	.t99-page .t99-section {
-		padding: 0.9rem;
+	.qmodem-page .qmodem-toolbar {
+		flex-direction: column;
+		align-items: stretch;
 	}
-	.t99-section .t99-status th {
-		width: 7.5rem;
+	.qmodem-page .qmodem-toolbar-meta {
+		margin-left: 0;
 	}
-	.t99-section .t99-actions button {
+	.qmodem-page .sms-message-bubble {
+		max-width: 90%;
+	}
+	.t99-page .t99-actions button {
 		flex: 1 1 auto;
 	}
 }

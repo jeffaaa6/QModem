@@ -443,11 +443,18 @@ local function rows(s, group)
             class = class, class_origin = class, type = "plain_text" }
         out[#out + 1] = row
     end
+    local function format_num(v)
+        local n = tonumber(v)
+        if not n then return tostring(v) end
+        local formatted = string.format("%.1f", n):gsub("%.0$", "")
+        if formatted == "-0" then formatted = "0" end
+        return formatted
+    end
     local function add_bar(key, value, label, min_v, max_v, unit, class)
         if value == nil or value == "" then return end
         local row = {
-            key = key, value = tostring(value), full_name = label,
-            min_value = tostring(min_v), max_value = tostring(max_v), unit = unit,
+            key = key, value = format_num(value), full_name = label,
+            min_value = format_num(min_v), max_value = format_num(max_v), unit = unit,
             class = class, class_origin = class, type = "progress_bar"
         }
         out[#out + 1] = row
