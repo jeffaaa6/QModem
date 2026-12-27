@@ -133,6 +133,8 @@ local function integrated()
 end
 
 local function radio(cfg, force)
+    -- status/info may be polled while modem_scand still owns discovery.
+    if cfg.raw.state == "disabled" then return {} end
     local old = read_json(path(cfg, "radio.json")) or {}
     if busy(cfg) or not fs.access(cfg.port) or (not force and fresh(old, 9)) then return old end
     local lock = nx.open(path(cfg, "radio.lock"), "w", "600")
@@ -360,6 +362,7 @@ local function detached(argv)
 end
 
 local function submit(cfg, action, plmn, internal, reuse_lock)
+    if cfg.raw.state == "disabled" then return { ok = false, error = "模组尚未识别，请等待设备就绪" } end
     assert(integrated(), "配套拨号补丁未就绪，请先完成安装")
     assert(fs.access(cfg.port), "AT 串口未就绪，请检查模组")
     assert(action == "scan" or action == "auto" or action == "manual", "无效操作")
@@ -405,7 +408,9 @@ local function check(cfg)
     end
     if changed then cursor:commit("network") end
     if #cm_processes(cfg) > 1 then stop_data(cfg); return end
-    if not fs.access(cfg.port) then
+    -- ttyUSB can appear before ATI succeeds. Allow data cleanup, but leave the
+    -- port to modem_scand, including when a stale job would trigger recovery.
+    if cfg.raw.state == "disabled" or not fs.access(cfg.port) then
         local net = interface(cfg)
         if (not cfg.allow or not cfg.enabled) and (#cm_processes(cfg) > 0 or net.up or net.pending) then stop_data(cfg) end
         return

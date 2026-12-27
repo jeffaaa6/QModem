@@ -32,7 +32,12 @@ modem_scanc() {
 }
 sleep() { :; }
 logger() { echo "$*" >> "$TMP/log"; }
-reset() { echo 0 > "$TMP/attempts"; : > "$TMP/scans"; }
+reset() {
+    # Some sh implementations keep assignments made before a function call.
+    unset USB_SETTING BLOCK_SETTING DELAY_SETTING
+    echo 0 > "$TMP/attempts"
+    : > "$TMP/scans"
+}
 reset
 start_service
 wait

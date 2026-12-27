@@ -153,7 +153,7 @@ return view.extend({
 		o = s.option(form.Value, 'at_timeout_fast', _('Fast AT Timeout'));
 		o.description = _('Units: seconds');
 		o.datatype = 'and(uinteger,min(1),max(30))';
-		o.default = '2';
+		o.default = '5';
 
 		o = s.option(form.Value, 'at_timeout_model', _('Model AT Timeout'));
 		o.description = _('Units: seconds');
@@ -172,7 +172,7 @@ return view.extend({
 
 		o = s.option(form.Value, 'add_retry_max', _('Add Retry Max'));
 		o.datatype = 'and(uinteger,min(0),max(20))';
-		o.default = '5';
+		o.default = '8';
 
 		o = s.option(form.Flag, 'try_preset_usb', _('Try Preset USB Port'));
 		o.description = _('Attempt to use pre-configured USB settings from the CPE vendor.');

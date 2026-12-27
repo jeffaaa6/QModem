@@ -42,7 +42,7 @@ at_probe_workers.default = "4"
 at_timeout_fast = s:option(Value, "at_timeout_fast", translate("Fast AT Timeout"))
 at_timeout_fast.description = translate("Units: seconds")
 at_timeout_fast.datatype = "and(uinteger,min(1),max(30))"
-at_timeout_fast.default = "2"
+at_timeout_fast.default = "5"
 
 at_timeout_model = s:option(Value, "at_timeout_model", translate("Model AT Timeout"))
 at_timeout_model.description = translate("Units: seconds")
@@ -61,7 +61,7 @@ add_retry_delay.default = "8"
 
 add_retry_max = s:option(Value, "add_retry_max", translate("Add Retry Max"))
 add_retry_max.datatype = "and(uinteger,min(0),max(20))"
-add_retry_max.default = "5"
+add_retry_max.default = "8"
 
 try_vendor_preset_usb = s:option(Flag,"try_preset_usb",translate("Try Preset USB Port"))
 try_vendor_preset_usb.description = translate("Attempt to use pre-configured USB settings from the cpe vendor.") 

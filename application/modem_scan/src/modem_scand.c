@@ -1694,10 +1694,10 @@ static void load_config_defaults(void)
 	const char *env_level;
 	g.scan_workers = 4;
 	g.at_probe_workers = 4;
-	g.at_timeout_fast = 2;
+	g.at_timeout_fast = 5;
 	g.at_timeout_model = 8;
 	g.add_retry_delay = 8;
-	g.add_retry_max = 5;
+	g.add_retry_max = 8;
 	g.log_level = LOG_L_INFO;
 	if (!uci_get("qmodem.main.scan_workers", val, sizeof(val)) && atoi(val) > 0)
 		g.scan_workers = atoi(val);
