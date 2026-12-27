@@ -34,6 +34,7 @@ struct modem_config {
     char legacy_dir[256];
     char country_code[8];
     int use_ubus;
+    int offline;
     int auto_delete;
     int forwarding;
     int poll_interval;
@@ -218,6 +219,10 @@ static int load_config(const char *section_name, struct modem_config *cfg)
         goto fail;
     memset(cfg, 0, sizeof(*cfg));
     snprintf(cfg->section, sizeof(cfg->section), "%s", section_name);
+    char pending[128];
+    snprintf(pending, sizeof(pending), "/var/run/qmodem/boot-scan/%s", cfg->section);
+    cfg->offline = !strcmp(option_string(uci, section, "state", ""), "disabled") ||
+                   access(pending, F_OK) == 0;
     snprintf(cfg->at_port, sizeof(cfg->at_port), "%s",
              option_string(uci, section, "override_at_port",
              option_string(uci, section, "sms_at_port",
@@ -393,6 +398,10 @@ static int run_tom(const struct modem_config *cfg, const char *operation,
     char *argv[14];
     int n = 0;
 
+    if (cfg->offline) {
+        *output = NULL;
+        return -1;
+    }
     argv[n++] = TOM_MODEM;
     if (cfg->use_ubus || strcmp(cfg->mode, "direct"))
         argv[n++] = "-u";
@@ -441,7 +450,7 @@ static int sync_modem(const char *section, const char *trigger, int *imported,
     snprintf(app.last_sync_section, sizeof(app.last_sync_section), "%s", section);
     app.last_sync_at = time(NULL);
     app.last_sync_error[0] = '\0';
-    if (load_config(section, &cfg) != 0) {
+    if (load_config(section, &cfg) != 0 || cfg.offline) {
         snprintf(app.last_sync_error, sizeof(app.last_sync_error), "modem configuration unavailable");
         return -1;
     }
@@ -1373,7 +1382,7 @@ static void scheduler_cb(struct uloop_timeout *timeout)
         if (strcmp(section->type, "modem-device") ||
             load_config(section->e.name, &cfg) != 0)
             continue;
-        if (!strcmp(cfg.mode, "database_urc")) {
+        if (cfg.offline || !strcmp(cfg.mode, "database_urc")) {
             continue;
         }
 		/* Polling imports SMS independently of optional forwarding sinks. */

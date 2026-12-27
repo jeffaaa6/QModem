@@ -406,10 +406,10 @@ static int uci_add_list(const char *key, const char *value)
 	return run_exec(argv, 3);
 }
 
-static void uci_commit(const char *config)
+static int uci_commit(const char *config)
 {
 	char *argv[] = { "uci", "commit", (char *)config, NULL };
-	run_exec(argv, 5);
+	return run_exec(argv, 5);
 }
 
 static int find_slot_section(const char *slot, char *section, size_t len)
@@ -800,6 +800,7 @@ static void scan_pcie_slot(const char *slot, struct scan_result *res)
 
 static int at_command(const char *port, const char *cmd, int fast, int timeout, char *out, size_t out_len)
 {
+	char seconds[16];
 	int pipefd[2];
 	pid_t pid;
 	size_t used = 0;
@@ -808,7 +809,7 @@ static int at_command(const char *port, const char *cmd, int fast, int timeout, 
 	const char *script =
 		". /usr/share/qmodem/modem_util.sh; "
 		"if [ \"$1\" = 1 ]; then "
-		"fastat \"$2\" \"$3\"; "
+		"fastat \"$2\" \"$3\" \"$4\"; "
 		"else at \"$2\" \"$3\"; fi";
 
 	if (out_len)
@@ -816,6 +817,7 @@ static int at_command(const char *port, const char *cmd, int fast, int timeout, 
 	if (pipe(pipefd) < 0)
 		return -1;
 
+	snprintf(seconds, sizeof(seconds), "%d", timeout);
 	pid = fork();
 	if (pid < 0) {
 		close(pipefd[0]);
@@ -828,7 +830,7 @@ static int at_command(const char *port, const char *cmd, int fast, int timeout, 
 		dup2(pipefd[1], STDERR_FILENO);
 		close(pipefd[0]);
 		close(pipefd[1]);
-		execl("/bin/sh", "sh", "-c", script, "qmodem-at", fast ? "1" : "0", port, cmd, NULL);
+		execl("/bin/sh", "sh", "-c", script, "qmodem-at", fast ? "1" : "0", port, cmd, seconds, NULL);
 		_exit(127);
 	}
 
@@ -859,7 +861,8 @@ static int at_command(const char *port, const char *cmd, int fast, int timeout, 
 		r = waitpid(pid, &status, WNOHANG);
 		if (r == pid)
 			break;
-		if (timeout > 0 && time(NULL) - start >= timeout) {
+		/* Allow the fast probe its response timeout plus ubus startup/lock overhead. */
+		if (timeout > 0 && time(NULL) - start >= (time_t)timeout + (fast ? 4 : 0)) {
 			kill(-pid, SIGTERM);
 			usleep(200000);
 			if (waitpid(pid, &status, WNOHANG) == 0)
@@ -1087,6 +1090,15 @@ static void reload_network(void)
 	run_exec(argv, 60);
 }
 
+static int finish_boot_probe(const char *section)
+{
+	char path[256];
+	if (!*section || strspn(section, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_") != strlen(section))
+		return 0;
+	snprintf(path, sizeof(path), QMODEM_RUN_DIR "/boot-scan/%s", section);
+	return unlink(path) == 0;
+}
+
 static int add_modem(const char *slot, const char *slot_type)
 {
 	struct scan_result res;
@@ -1094,7 +1106,7 @@ static int add_modem(const char *slot, const char *slot_type)
 	char section[128], key[256], existing[64], fixed[16];
 	char orig_network[512] = "", orig_at[128] = "", orig_state[64] = "", orig_name[128] = "";
 	char net_join[512], default_alias[128] = "", default_metric[32] = "";
-	int existed;
+	int existed, boot_probe;
 
 	memset(&res, 0, sizeof(res));
 	sl_init(&res.net_devices);
@@ -1107,7 +1119,10 @@ static int add_modem(const char *slot, const char *slot_type)
 	uci_get(key, fixed, sizeof(fixed));
 	if (!strcmp(fixed, "1")) {
 		log_msg(LOG_L_INFO, "skip fixed device slot=%s section=%s", slot, section);
+		boot_probe = finish_boot_probe(section);
 		exec_post_init(section);
+		if (boot_probe)
+			reload_network();
 		goto out_success;
 	}
 
@@ -1221,7 +1236,14 @@ static int add_modem(const char *slot, const char *slot_type)
 		snprintf(key, sizeof(key), "qmodem.%s.option_driver", section);
 		uci_set(key, "1");
 	}
-	uci_commit("qmodem");
+	if (uci_commit("qmodem")) {
+		config_unlock();
+		pthread_mutex_unlock(&g.queue_lock);
+		sl_free(&profile.modes);
+		log_msg(LOG_L_ERR, "cannot commit detected modem section=%s", section);
+		goto out_fail;
+	}
+	boot_probe = finish_boot_probe(section);
 	config_unlock();
     pthread_mutex_unlock(&g.queue_lock);
 
@@ -1232,7 +1254,7 @@ static int add_modem(const char *slot, const char *slot_type)
 		mkdir(rundir, 0755);
 	}
 	exec_post_init(section);
-	if (!existed || strcmp(orig_network, net_join) || strcmp(orig_at, res.preferred_at) ||
+	if (boot_probe || !existed || strcmp(orig_network, net_join) || strcmp(orig_at, res.preferred_at) ||
 	    strcmp(orig_state, "enabled") || strcmp(orig_name, profile.name))
 		reload_network();
 
@@ -1274,7 +1296,8 @@ static void remove_modem(const char *section)
 	snprintf(key, sizeof(key), "qmodem.%s", section); uci_del(key);
 	uci_commit("network");
 	uci_commit("dhcp");
-	uci_commit("qmodem");
+	if (!uci_commit("qmodem"))
+		finish_boot_probe(section);
 	config_unlock();
 	log_msg(LOG_L_INFO, "removed modem section=%s", section);
 }

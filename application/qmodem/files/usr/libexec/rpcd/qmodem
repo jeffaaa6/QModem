@@ -658,7 +658,8 @@ EOF
             scan_pcie|scan_usb|scan_all|get_pcie_devices|get_usb_devices|get_available_devices|get_leds|get_network_interfaces|get_tty_ports) :;;
             *) qmodem_valid_instance "$config_section" || { printf '%s\n' '{"error":"explicit valid modem section required"}'; exit 2; };;
         esac
-        if [ "$(uci -q get "qmodem.$config_section.state")" = disabled ]; then
+        if [ "$(uci -q get "qmodem.$config_section.state")" = disabled ] ||
+           [ -f "/var/run/qmodem/boot-scan/$config_section" ]; then
             case "$2" in
                 remove_modem|dial_status|get_dial_log|clear_dial_log|get_monitor_status|get_at_cfg|get_traffic_reset_schedule|set_traffic_reset_schedule|modem_dial|modem_hang|modem_redial) :;;
                 *) printf '%s\n' '{"error":"modem instance is offline"}'; exit 2;;

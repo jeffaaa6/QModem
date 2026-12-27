@@ -1048,6 +1048,7 @@ flush_ip_cb()
 }
 
 dial(){
+    [ ! -f "$MODEM_RUNDIR/boot-scan/$modem_config" ] || return 1
     exec 7>"$MODEM_RUNDIR/${modem_config}_dir/dial.lock"
     flock -n 7 || return 1
     update_config

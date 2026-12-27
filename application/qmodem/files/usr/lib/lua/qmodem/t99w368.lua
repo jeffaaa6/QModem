@@ -269,6 +269,7 @@ end
 function M.at_reply(command, reply)
     local function fail(label, code, kind) return '\r\nERROR: ' .. label .. '\r\n', code, kind end
     if type(reply) ~= 'table' then return fail('AT_TRANSPORT_UNAVAILABLE', 69, 'transport_error') end
+    if reply.status == 'settings_pending' then return fail('AT_SETTINGS_PENDING', 75, 'busy') end
     if reply.status == 'timeout' then return fail('AT_TIMEOUT', 124, 'timeout') end
     if reply.status ~= 'success' then return fail('AT_TRANSPORT_ERROR', 69, 'transport_error') end
     if reply.command ~= command or type(reply.response) ~= 'string' or #reply.response > 32768 then
@@ -523,16 +524,26 @@ end
 function M.select(action, plmn, d)
     assert(action == "scan" or action == "auto" or (action == "manual" and M.valid_plmn(plmn)))
     local paused = false
-    local last_detail = nil
+    local detail, fallback_detail, rollback_detail
+    local function reason()
+        if not detail then return "" end
+        local text = "（" .. detail
+        if fallback_detail then text = text .. "，LTE 回退：" .. fallback_detail end
+        return text .. "）"
+    end
     local ok, result = pcall(function()
         d.pause(); paused = true
-        d.prepare()
+        local preparation_error = d.prepare()
+        if preparation_error then
+            detail = preparation_error
+            error("SIM 或模组无线功能尚未就绪" .. reason())
+        end
         if action == "scan" then
             local response = d.at("AT+COPS=?", 180)
             local operators = M.operators(response)
             if #operators == 0 or not response:match("[\r\n]OK") then
-                last_detail = M.at_error_detail(response)
-                error("扫描未返回有效运营商列表" .. (last_detail and ("（" .. last_detail .. "）") or ""))
+                detail = M.at_error_detail(response)
+                error("扫描未返回有效运营商列表" .. reason())
             end
             d.save_scan(operators)
             return { message = "扫描完成，数据连接按原设置恢复", operators = operators }
@@ -540,27 +551,27 @@ function M.select(action, plmn, d)
         local command = action == "manual" and ('AT+COPS=1,2,"' .. plmn .. '"') or "AT+COPS=0,0"
         local response = d.at(command, 90)
         local fallback_act = nil
-        if action == "manual" and not response:match("[\r\n]OK") and should_fallback_lte(response) then
+        if not response:match("[\r\n]OK") then detail = M.at_error_detail(response) end
+        if action == "manual" and detail and should_fallback_lte(response) then
             -- 目标 PLMN 同时广播 5G SA 与 LTE 且 SIM 不支持 5G SA 漫游时，
             -- 无 <AcT> 的手动选网会被 5G SA 秒拒，自动回退显式指定 LTE (AcT=7)
-            local lte_response = d.at('AT+COPS=1,2,"' .. plmn .. '",7', 90)
-            if lte_response:match("[\r\n]OK") then
-                response = lte_response
+            response = d.at('AT+COPS=1,2,"' .. plmn .. '",7', 90)
+            if response:match("[\r\n]OK") then
                 fallback_act = 7
-            elseif M.at_error_detail(lte_response) then
-                response = lte_response
+            else
+                fallback_detail = M.at_error_detail(response) or "AT_RESPONSE_INVALID"
             end
         end
         if not response:match("[\r\n]OK") then
-            last_detail = M.at_error_detail(response)
-            error("模组拒绝选网或操作超时" .. (last_detail and ("（" .. last_detail .. "）") or ""))
+            error("模组拒绝选网或操作超时" .. reason())
         end
-        if not d.wait_registered(action == "manual" and plmn or nil) then error("未能完成目标网络注册") end
+        if not d.wait_registered(action == "manual" and plmn or nil) then error("未能完成目标网络注册" .. reason()) end
         d.save_selection(action, plmn)
         if fallback_act then
             return {
                 message = "网络注册成功（已回退 4G/LTE 接入），数据连接按当前拨号与漫游设置恢复",
                 fallback_act = fallback_act,
+                detail = detail,
             }
         end
         return { message = "网络注册成功，数据连接按当前拨号与漫游设置恢复" }
@@ -570,8 +581,12 @@ function M.select(action, plmn, d)
         local rollback = pcall(function()
             d.save_selection("auto")
             local response = d.at("AT+COPS=0,0", 90)
-            if not response:match("[\r\n]OK") then error("恢复自动选网失败") end
+            if not response:match("[\r\n]OK") then
+                rollback_detail = M.at_error_detail(response) or "AT_RESPONSE_INVALID"
+                return
+            end
             recovered = d.wait_registered(nil)
+            if not recovered then rollback_detail = "REGISTRATION_TIMEOUT" end
         end)
         recovered = rollback and recovered
     end
@@ -580,9 +595,12 @@ function M.select(action, plmn, d)
     if not ok then
         return false, {
             message = tostring(result):gsub("^.-:%d+: ", ""),
-            detail = last_detail,
+            detail = detail,
+            fallback_detail = fallback_detail,
+            rollback_detail = rollback_detail,
             recovered = recovered,
-            recovery = recovered and "已恢复自动选网" or (action == "scan" and "已恢复原拨号设置" or "请点击恢复自动选网"),
+            recovery = recovered and "已恢复自动选网" or (action == "scan" and "已恢复原拨号设置" or
+                ("请点击恢复自动选网" .. (rollback_detail and ("（" .. rollback_detail .. "）") or ""))),
         }
     end
     return true, result

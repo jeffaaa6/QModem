@@ -7,13 +7,14 @@ USE_PROCD=1
 
 start_service() {
 	config_load qmodem
-    _start_scand
     config_foreach _mk_rundir modem-device
     config_get block_auto_probe main block_auto_probe 0
     config_get enable_pcie_scan main enable_pcie_scan 0
     config_get enable_usb_scan main enable_usb_scan 1
     config_get try_preset_usb main try_preset_usb 1
     config_get try_preset_pcie main try_preset_pcie 1
+    _prepare_boot_scan || return 1
+    _start_scand
     #once enabled, skip all check or scan
     [ "$block_auto_probe" -eq 1 ] && return
 
@@ -34,9 +35,41 @@ start_service() {
     fi
 }
 
+# Hotplug may start this service before boot(). Only gate saved automatic
+# T99W368 instances once per boot. Never persist a temporary offline state.
+_prepare_boot_scan()
+(
+    local dir=/var/run/qmodem/boot-scan
+    mkdir -p /var/run/qmodem || exit 1
+    exec 8>/var/run/qmodem/boot-scan.lock
+    flock -x 8 || exit 1
+    mkdir -p "$dir" || exit 1
+    if [ "$block_auto_probe" = 1 ] || [ "$enable_usb_scan" != 1 ]; then
+        config_foreach _clear_pending modem-device
+    elif [ ! -f "$dir/.prepared" ]; then
+        config_foreach _mark_pending modem-device
+    fi
+    : > "$dir/.prepared"
+)
+
+_clear_pending()
+{
+    rm -f "$dir/$1"
+}
+
+_mark_pending()
+{
+    local model bus fixed
+    config_get model "$1" name
+    config_get bus "$1" data_interface usb
+    config_get fixed "$1" fixed_device 0
+    [ "$model:$bus:$fixed" = t99w368:usb:0 ] || return 0
+    : > "$dir/$1" || exit 1
+}
+
 boot() {
     local delay=$(uci -q get qmodem.main.start_delay || echo 0)
-    if [ "$delay" -gt 0 ]; then
+    if [ "$delay" -gt 0 ] && [ "$(uci -q get qmodem.main.block_auto_probe)" != 1 ]; then
         logger "Delay QModem Boot init scan for $delay S"
         ( sleep "$delay"; /usr/share/qmodem/modem_scan.sh scan >/dev/null 2>&1 ) &
     fi
@@ -167,7 +200,11 @@ _try_device()
     echo "$netdevice_path" | grep -q "^$device_path"
     is_parent=$?
     if [ "$is_parent" -ne 0 ] || [ ! -d "$netdevice_path" ]; then
-        ( sleep 1; /usr/share/qmodem/modem_scan.sh disable "$slot" >/dev/null 2>&1 ) &
-        ( sleep 1; /usr/share/qmodem/modem_scan.sh add "$(basename "$path")" "$data_interface" >/dev/null 2>&1 ) &
+        # A later disable cancels pending adds for the same slot.
+        (
+            sleep 1
+            /usr/share/qmodem/modem_scan.sh disable "$slot"
+            /usr/share/qmodem/modem_scan.sh add "$(basename "$path")" "$data_interface"
+        ) >/dev/null 2>&1 &
     fi
 }

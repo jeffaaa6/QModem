@@ -83,6 +83,8 @@ local function configuration(id)
     assert(core.valid_id(id), "无效模组标识")
     local cursor = uci.cursor(); local c = cursor:get_all("qmodem", id)
     assert(c and c[".type"] == "modem-device" and c.name == "t99w368", "本页仅支持已识别的 T99W368")
+    -- An enabled UCI section can be left over from the previous boot.
+    if fs.stat("/var/run/qmodem/boot-scan/" .. id) then c.state = "disabled" end
     local alias = c.alias or id
     assert(alias:match("^[%w_%-]+$"), "无效网络接口名称")
     local port = c.override_at_port or c.at_port
@@ -104,6 +106,8 @@ local function port_lock_path(canonical)
     return "/var/lock/qmodem-at-" .. key .. ".lock"
 end
 
+local AT_OVERHEAD = 12
+local REGISTER_WAIT = 45
 local function at(cfg, command, timeout)
     fs.mkdir("/var/lock")
     local lock = port_lock_path(cfg.canonical)
@@ -111,11 +115,17 @@ local function at(cfg, command, timeout)
     repeat
         attempts = attempts + 1
         response, code = run({ "flock", lock, "/usr/bin/lua", "/usr/share/qmodem/t99w368-at.lua", cfg.canonical,
-            command, tostring(timeout or 3) }, (timeout or 3) + 12)
-        if code == 0 and core.at_matches(command, response) then return response end
+            command, tostring(timeout or 3) }, (timeout or 3) + AT_OVERHEAD)
+        if code == 0 and (core.at_matches(command, response) or core.at_error_detail(response)) then
+            return response
+        end
         nx.nanosleep(0, 200000000)
     until command:sub(-1) ~= '?' or attempts >= 3 or os.time() >= deadline
-    return "ERROR: AT query busy, unavailable or response mismatched"
+    -- Only forward the helper's typed diagnostic. Never expose process stderr.
+    if code == 124 then return "ERROR: AT_TIMEOUT" end
+    local diagnostic = response:match("^%s*ERROR:%s*(AT_[A-Z_]+)%s*$")
+    if code ~= 0 and diagnostic then return "ERROR: " .. diagnostic end
+    return "ERROR: AT_RESPONSE_MISMATCH"
 end
 
 local function busy(cfg) return fs.stat(path(cfg, "operation.lock"), "type") == "dir" end
@@ -310,7 +320,7 @@ local function save_selection(cfg, mode, plmn)
 end
 
 local function wait_registered(cfg, plmn)
-    local deadline = os.time() + 45
+    local deadline = os.time() + REGISTER_WAIT
     repeat
         local cops = core.cops(at(cfg, "AT+COPS?"))
         local family = (cops.act == 11 or cops.act == 12) and 'C5GREG' or 'CEREG'
@@ -323,28 +333,49 @@ end
 
 local function worker(cfg, action, plmn, id)
     local job = read_json(path(cfg, "job.json"))
-    assert(job and job.id == id and busy(cfg), "选网任务已失效")
+    if not job or job.id ~= id or job.phase ~= "queued" or not busy(cfg) then return end
+    local function require_current()
+        local current = read_json(path(cfg, "job.json"))
+        assert(current and current.id == id and current.phase == "running" and
+            current.pid == nx.getpid() and busy(cfg), "选网任务已失效")
+    end
     job.pid = nx.getpid(); job.phase = "running"; job.message = action == "scan" and "正在扫描运营商，请稍候" or "正在注册网络，请稍候"
     write_json(path(cfg, "job.json"), job)
     local ok, result = core.select(action, plmn, {
-        pause = function() stop_data(cfg) end,
+        pause = function() require_current(); stop_data(cfg) end,
         prepare = function()
             local pin = at(cfg, "AT+CPIN?")
-            assert(pin:match("%+CPIN:%s*READY"), "SIM 尚未就绪")
+            if not pin:match("%+CPIN:%s*READY") then return core.at_error_detail(pin) or "SIM_NOT_READY" end
             local cfun = at(cfg, "AT+CFUN?")
             if not cfun:match("%+CFUN:%s*1[%s\r\n]") then
-                assert(at(cfg, "AT+CFUN=1", 10):match("[\r\n]OK"), "无法启用模组无线功能")
+                local enabled = at(cfg, "AT+CFUN=1", 10)
+                if not enabled:match("[\r\n]OK") then return core.at_error_detail(enabled) or "CFUN_NOT_READY" end
             end
         end,
-        at = function(command, timeout) return at(cfg, command, timeout) end,
+        at = function(command, timeout)
+            require_current()
+            -- Reserve a complete COPS + registration phase on progress only.
+            -- The last COPS?/CEREG? pair can finish after the registration deadline.
+            local query_tail = 2 * (3 + 3 + AT_OVERHEAD + 2)
+            local deadline = os.time() + timeout + AT_OVERHEAD + REGISTER_WAIT + query_tail + 15
+            if deadline > job.deadline then
+                job.deadline = deadline
+                write_json(path(cfg, "job.json"), job)
+            end
+            return at(cfg, command, timeout)
+        end,
         wait_registered = function(expected) return wait_registered(cfg, expected) end,
-        save_scan = function(operators) write_json(path(cfg, "scan.json"), { timestamp = os.time(), operators = operators }) end,
-        save_selection = function(mode, selected) save_selection(cfg, mode, selected) end,
+        save_scan = function(operators)
+            require_current()
+            write_json(path(cfg, "scan.json"), { timestamp = os.time(), operators = operators })
+        end,
+        save_selection = function(mode, selected) require_current(); save_selection(cfg, mode, selected) end,
         resume = function() end -- 拨号守护在选网锁释放后自动按门禁状态恢复连接
     })
     job.phase = ok and "completed" or "failed"; job.finished = os.time(); job.result = result
     job.message = result.message; job.pid = nil
-    if (read_json(path(cfg, "job.json")) or {}).id ~= id then return end
+    local current = read_json(path(cfg, "job.json")) or {}
+    if current.id ~= id or current.pid ~= nx.getpid() or current.phase ~= "running" then return end
     write_json(path(cfg, "job.json"), job)
     fs.unlink(path(cfg, "operation.lock/owner")); fs.rmdir(path(cfg, "operation.lock")); fs.unlink(path(cfg, "radio.json"))
 end
@@ -389,7 +420,7 @@ local function submit(cfg, action, plmn, internal, reuse_lock)
         job.phase = "failed"; job.message = "无法启动选网任务"
         write_json(path(cfg, "job.json"), job); return { ok = false, error = job.message }
     end
-    fs.writefile(path(cfg, "operation.lock/owner"), tostring(pid))
+    -- The worker publishes its PID atomically with the running job, before any AT I/O.
     return { ok = true, job = job }
 end
 
@@ -417,10 +448,13 @@ local function check(cfg)
     end
     if busy(cfg) then
         local job = read_json(path(cfg, "job.json")) or {}
-        local pid = core.pid(fs.readfile(path(cfg, "operation.lock/owner")))
+        local pid = core.pid(tostring(job.pid)) or core.pid(fs.readfile(path(cfg, "operation.lock/owner")))
         local command = pid and fs.readfile("/proc/" .. pid .. "/cmdline") or ""
-        local alive = command:find(SELF, 1, true) and command:find("worker", 1, true)
+        local alive = job.id and command:find("\0" .. SELF .. "\0worker\0" .. cfg.id .. "\0", 1, true)
+            and command:find("\0" .. job.id .. "\0", 1, true)
         if (job.deadline and os.time() > job.deadline) or (not alive and os.time() - (job.started or 0) > 10) then
+            local current = read_json(path(cfg, "job.json")) or {}
+            if not busy(cfg) or current.id ~= job.id or current.pid ~= job.pid or current.deadline ~= job.deadline then return end
             if alive then kill_tree(pid) end
             job.phase = "failed"; job.message = "任务中断或超时，正在恢复自动选网"; job.finished = os.time()
             write_json(path(cfg, "job.json"), job)
@@ -553,6 +587,7 @@ local function main()
         local ok, err = pcall(function() worker(cfg, arg[3], arg[4] ~= "" and arg[4] or nil, arg[5]) end)
         if not ok then
             local job = read_json(path(cfg, "job.json")) or {}
+            if job.id ~= arg[5] then return nil end
             job.message = "选网任务异常，等待自动恢复"; job.error = tostring(err)
             write_json(path(cfg, "job.json"), job)
         end

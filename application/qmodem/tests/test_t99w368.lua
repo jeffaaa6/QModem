@@ -36,6 +36,9 @@ assert_eq(kind, "success", "at_reply ok kind")
 local _, code_t, kind_t = M.at_reply("AT+CPIN?", { status = "timeout" })
 assert_eq(code_t, 124, "at_reply timeout code")
 assert_eq(kind_t, "timeout", "at_reply timeout kind")
+local busy, busy_code = M.at_reply("ATI", {status="settings_pending"})
+assert_eq(busy_code, 75, "settings lease is temporary")
+assert_eq(M.at_error_detail(busy), "AT_SETTINGS_PENDING", "settings lease diagnostic")
 
 local _, code_e, kind_e = M.at_reply("AT!PCVOLT?", { status = "success", command = "AT!PCVOLT?", response = "\r\nERROR\r\n", end_flag_matched = "ERROR" })
 assert_eq(code_e, 0, "at_reply modem_error code")
@@ -163,6 +166,7 @@ local fb_ok, fb_res = M.select("manual", "46011", {
 })
 assert_eq(fb_ok, true, "manual lte fallback succeeds")
 assert_eq(fb_res.fallback_act, 7, "manual lte fallback records act 7")
+assert_eq(fb_res.detail, "+CME ERROR: no network service", "keep initial rejection after fallback success")
 assert_eq(table.concat(log_fb, "|"), 'pause|prepare|AT+COPS=1,2,"46011"|AT+COPS=1,2,"46011",7|wait:46011|save:manual:46011|resume', "lte fallback sequence exact")
 
 -- 6.2 首次手动选网即成功时不额外发 ,7

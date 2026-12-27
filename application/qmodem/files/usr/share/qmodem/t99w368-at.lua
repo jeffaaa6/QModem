@@ -38,7 +38,8 @@ local pipe = io.popen('ubus -t ' .. (timeout + 3) .. ' call at-daemon sendat ' .
 local raw = pipe and pipe:read('*a') or ''
 if pipe then pipe:close() end
 local reply = #raw <= 65536 and json.parse(raw) or nil
-if reply and reply.port ~= port then reply = nil end
+-- A lease rejection is returned before the daemon builds a per-port response.
+if reply and reply.port ~= port and not (reply.status == "settings_pending" and not reply.port) then reply = nil end
 local response, code, kind = core.at_reply(command, reply)
 local finished, end_micros = nx.gettimeofday()
 local elapsed = math.max(0, math.floor((finished - started) * 1000 + (end_micros - micros) / 1000))

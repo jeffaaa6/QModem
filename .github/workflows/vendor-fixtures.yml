@@ -4,12 +4,18 @@ on:
   push:
     paths:
       - 'application/qmodem/**'
+      - 'application/qmodem_settings/**'
+      - 'application/modem_scan/**'
+      - 'application/qmodem_smsd/**'
       - 'testcases/**'
       - 'scripts/import_testcases.sh'
       - '.github/workflows/vendor-fixtures.yml'
   pull_request:
     paths:
       - 'application/qmodem/**'
+      - 'application/qmodem_settings/**'
+      - 'application/modem_scan/**'
+      - 'application/qmodem_smsd/**'
       - 'testcases/**'
       - 'scripts/import_testcases.sh'
       - '.github/workflows/vendor-fixtures.yml'
@@ -25,6 +31,8 @@ jobs:
         run: |
           lua5.1 application/qmodem/tests/test_t99w368.lua
           lua5.1 application/qmodem/tests/test_t99w368_boot.lua
+          lua5.1 application/qmodem/tests/test_t99w368_worker.lua
+          bash application/qmodem/tests/test_boot_ports.sh
       - name: Build and test qmodem-seal
         run: |
           gcc -std=c11 -O2 -Wall -Wextra -Werror \

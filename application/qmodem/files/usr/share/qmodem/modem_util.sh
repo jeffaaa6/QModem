@@ -185,7 +185,9 @@ at()
 
 fastat()
 (
-  local canonical port_key
+  local canonical port_key seconds
+  seconds="${3:-1}"
+  case "$seconds" in ''|*[!0-9]*|0) return 2 ;; esac
   canonical=$(readlink -f "$1" 2>/dev/null || printf '%s' "$1")
   port_key=$(printf '%s' "$canonical" | tr -c 'A-Za-z0-9_' '_')
   [ -n "$port_key" ] || exit 2
@@ -199,49 +201,26 @@ fastat()
       printf '\r\nERROR: AT_BUSY_SELECTION\r\n'
       return 75
     fi
-    if qmodem_testcase_collect_enabled; then
-      local response_file rc
-      response_file=$(mktemp /tmp/qmodem_at_response.XXXXXX) || {
-        /usr/bin/lua "${QMODEM_HOME:-/usr/share/qmodem}/t99w368-at.lua" "$canonical" "$atcmd" 1
-        return $?
-      }
-      /usr/bin/lua "${QMODEM_HOME:-/usr/share/qmodem}/t99w368-at.lua" "$canonical" "$atcmd" 1 > "$response_file"
-      rc=$?
-      qmodem_record_testcase_file "fastat" "$atcmd" "$response_file" "$rc"
-      cat "$response_file"
-      rm -f "$response_file"
-      return $rc
-    fi
-    /usr/bin/lua "${QMODEM_HOME:-/usr/share/qmodem}/t99w368-at.lua" "$canonical" "$atcmd" 1
-    return $?
+    set -- /usr/bin/lua "${QMODEM_HOME:-/usr/share/qmodem}/t99w368-at.lua" "$canonical" "$atcmd" "$seconds"
+  elif [ "$(uci get qmodem.main.at_tool 2>/dev/null)" = "1" ]; then
+    set -- sms_tool_q -t "$seconds" -d "$at_port" at "$atcmd"
+  else
+    set -- tom_modem ${use_ubus_flag:-} -d "$at_port" -o a -c "$atcmd" -t "$seconds"
   fi
-  #过滤空行
   if qmodem_testcase_collect_enabled; then
     local response_file rc
     response_file=$(mktemp /tmp/qmodem_at_response.XXXXXX) || {
-      if [ "$(uci get qmodem.main.at_tool 2>/dev/null)" == "1" ]; then
-        sms_tool_q -t 1 -d $at_port at "$atcmd"
-      else
-        tom_modem $use_ubus_flag -d $at_port -o a -c "$atcmd" -t 1
-      fi
+      "$@"
       return $?
     }
-    if [ "$(uci get qmodem.main.at_tool 2>/dev/null)" == "1" ]; then
-     sms_tool_q -t 1 -d $at_port at "$atcmd" > "$response_file"
-    else
-     tom_modem $use_ubus_flag -d $at_port -o a -c "$atcmd" -t 1 > "$response_file"
-    fi
+    "$@" > "$response_file"
     rc=$?
     qmodem_record_testcase_file "fastat" "$atcmd" "$response_file" "$rc"
     cat "$response_file"
     rm -f "$response_file"
     return $rc
   fi
-  if [ "$(uci get qmodem.main.at_tool 2>/dev/null)" == "1" ]; then
-   sms_tool_q -t 1 -d $at_port at "$atcmd"
-  else
-   tom_modem $use_ubus_flag -d $at_port -o a -c "$atcmd" -t 1
-  fi
+  "$@"
 )
 
 log2file()
