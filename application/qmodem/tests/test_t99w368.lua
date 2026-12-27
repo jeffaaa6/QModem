@@ -121,7 +121,7 @@ assert_eq(ops[1].status, 2, "current operator status")
 assert_eq(ops[1].technologies["7"], true, "ct has lte")
 assert_eq(ops[1].technologies["12"], true, "ct has 5g sa")
 
--- 6. 选网失败自动回滚 AT+COPS=0,0 校验
+-- 6. 选网失败自动回滚 AT+COPS=0,0 与错误详情校验（含 LTE 回退均拒网）
 local log = {}
 local sel_ok, sel_res = M.select("manual", "46000", {
     pause = function() log[#log + 1] = "pause" end,
@@ -138,7 +138,74 @@ local sel_ok, sel_res = M.select("manual", "46000", {
 })
 assert_eq(sel_ok, false, "manual rejected returns false")
 assert_eq(sel_res.recovered, true, "manual rejected auto-recovers")
-assert_eq(table.concat(log, "|"), 'pause|prepare|AT+COPS=1,2,"46000"|save:auto|AT+COPS=0,0|resume', "rollback sequence exact")
+assert_eq(sel_res.detail, "+CME ERROR: no network service", "manual rejected captures cme error detail")
+assert_eq(sel_res.message:find("+CME ERROR: no network service", 1, true) ~= nil, true, "manual rejected message includes detail")
+assert_eq(table.concat(log, "|"), 'pause|prepare|AT+COPS=1,2,"46000"|AT+COPS=1,2,"46000",7|save:auto|AT+COPS=0,0|resume', "rollback sequence exact")
+
+-- 6.1 手动选网撞 5G SA 秒拒时自动回退 LTE (AcT=7) 成功（复现 46011 实机场景）
+local log_fb = {}
+local fb_ok, fb_res = M.select("manual", "46011", {
+    pause = function() log_fb[#log_fb + 1] = "pause" end,
+    prepare = function() log_fb[#log_fb + 1] = "prepare" end,
+    at = function(cmd)
+        log_fb[#log_fb + 1] = cmd
+        if cmd == 'AT+COPS=1,2,"46011"' then return "\r\n+CME ERROR: no network service\r\n" end
+        if cmd == 'AT+COPS=1,2,"46011",7' then return "\r\nOK\r\n" end
+        return "\r\nERROR\r\n"
+    end,
+    wait_registered = function(expected)
+        log_fb[#log_fb + 1] = "wait:" .. tostring(expected)
+        return expected == "46011"
+    end,
+    save_scan = function() end,
+    save_selection = function(mode, plmn) log_fb[#log_fb + 1] = "save:" .. mode .. ":" .. tostring(plmn) end,
+    resume = function() log_fb[#log_fb + 1] = "resume" end,
+})
+assert_eq(fb_ok, true, "manual lte fallback succeeds")
+assert_eq(fb_res.fallback_act, 7, "manual lte fallback records act 7")
+assert_eq(table.concat(log_fb, "|"), 'pause|prepare|AT+COPS=1,2,"46011"|AT+COPS=1,2,"46011",7|wait:46011|save:manual:46011|resume', "lte fallback sequence exact")
+
+-- 6.2 首次手动选网即成功时不额外发 ,7
+local log_direct = {}
+local dir_ok, dir_res = M.select("manual", "45403", {
+    pause = function() log_direct[#log_direct + 1] = "pause" end,
+    prepare = function() log_direct[#log_direct + 1] = "prepare" end,
+    at = function(cmd)
+        log_direct[#log_direct + 1] = cmd
+        return "\r\nOK\r\n"
+    end,
+    wait_registered = function() return true end,
+    save_scan = function() end,
+    save_selection = function(mode, plmn) log_direct[#log_direct + 1] = "save:" .. mode .. ":" .. tostring(plmn) end,
+    resume = function() log_direct[#log_direct + 1] = "resume" end,
+})
+assert_eq(dir_ok, true, "manual direct succeeds")
+assert_eq(dir_res.fallback_act, nil, "manual direct has no fallback_act")
+assert_eq(table.concat(log_direct, "|"), 'pause|prepare|AT+COPS=1,2,"45403"|save:manual:45403|resume', "manual direct skips lte fallback")
+
+-- 6.3 串口超时不盲目再耗 90 秒重试 ,7，直接回滚并记录 AT_TIMEOUT
+local log_to = {}
+local to_ok, to_res = M.select("manual", "45403", {
+    pause = function() log_to[#log_to + 1] = "pause" end,
+    prepare = function() log_to[#log_to + 1] = "prepare" end,
+    at = function(cmd)
+        log_to[#log_to + 1] = cmd
+        if cmd:find("45403", 1, true) then return "\r\nERROR: AT_TIMEOUT\r\n" end
+        return "\r\nOK\r\n"
+    end,
+    wait_registered = function() return true end,
+    save_scan = function() end,
+    save_selection = function(mode) log_to[#log_to + 1] = "save:" .. mode end,
+    resume = function() log_to[#log_to + 1] = "resume" end,
+})
+assert_eq(to_ok, false, "manual timeout returns false")
+assert_eq(to_res.detail, "AT_TIMEOUT", "manual timeout captures AT_TIMEOUT")
+assert_eq(table.concat(log_to, "|"), 'pause|prepare|AT+COPS=1,2,"45403"|save:auto|AT+COPS=0,0|resume', "timeout skips lte fallback")
+
+assert_eq(M.at_error_detail("AT+COPS=1,2,\"46011\"\r\n+CME ERROR: no network service\r\n"), "+CME ERROR: no network service", "at_error_detail cme")
+assert_eq(M.at_error_detail("\r\nERROR: AT_TIMEOUT\r\n"), "AT_TIMEOUT", "at_error_detail local")
+assert_eq(M.at_error_detail("\r\nERROR\r\n"), "ERROR", "at_error_detail plain")
+assert_eq(M.at_error_detail("\r\nOK\r\n"), nil, "at_error_detail ok nil")
 
 -- 7. AT+CGCONTRDP 自动 APN/PDP 解析与命令行参数改写校验
 assert_eq(M.strip_apn_oi('"example.apn.mnc005.mcc525.gprs"'), "example.apn", "strip_apn_oi strips 3GPP OI")

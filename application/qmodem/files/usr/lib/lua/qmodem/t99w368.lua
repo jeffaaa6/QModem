@@ -497,25 +497,72 @@ function M.connection(input)
     return "unregistered", "尚未注册网络"
 end
 
+function M.at_error_detail(text)
+    if type(text) ~= "string" then return nil end
+    for line in text:gmatch("[^\r\n]+") do
+        local s = trim(line)
+        local cme = s:match("^(%+CM[ES] ERROR:.*)$")
+        if cme then return cme end
+        local local_err = s:match("^ERROR:%s*(.+)$")
+        if local_err and #local_err > 0 then return local_err end
+    end
+    for line in text:gmatch("[^\r\n]+") do
+        local s = trim(line)
+        if s == "ERROR" or s == "NO CARRIER" then return s end
+    end
+    return nil
+end
+
+local function should_fallback_lte(response)
+    local detail = M.at_error_detail(response)
+    if not detail then return false end
+    return detail:match("^%+CM[ES] ERROR:") ~= nil or detail == "ERROR"
+end
+
 -- 副作用由调用方注入，便于离线单测完整覆盖选网与回滚路径
 function M.select(action, plmn, d)
     assert(action == "scan" or action == "auto" or (action == "manual" and M.valid_plmn(plmn)))
     local paused = false
+    local last_detail = nil
     local ok, result = pcall(function()
         d.pause(); paused = true
         d.prepare()
         if action == "scan" then
             local response = d.at("AT+COPS=?", 180)
             local operators = M.operators(response)
-            if #operators == 0 or not response:match("[\r\n]OK") then error("扫描未返回有效运营商列表") end
+            if #operators == 0 or not response:match("[\r\n]OK") then
+                last_detail = M.at_error_detail(response)
+                error("扫描未返回有效运营商列表" .. (last_detail and ("（" .. last_detail .. "）") or ""))
+            end
             d.save_scan(operators)
             return { message = "扫描完成，数据连接按原设置恢复", operators = operators }
         end
         local command = action == "manual" and ('AT+COPS=1,2,"' .. plmn .. '"') or "AT+COPS=0,0"
         local response = d.at(command, 90)
-        if not response:match("[\r\n]OK") then error("模组拒绝选网或操作超时") end
+        local fallback_act = nil
+        if action == "manual" and not response:match("[\r\n]OK") and should_fallback_lte(response) then
+            -- 目标 PLMN 同时广播 5G SA 与 LTE 且 SIM 不支持 5G SA 漫游时，
+            -- 无 <AcT> 的手动选网会被 5G SA 秒拒，自动回退显式指定 LTE (AcT=7)
+            local lte_response = d.at('AT+COPS=1,2,"' .. plmn .. '",7', 90)
+            if lte_response:match("[\r\n]OK") then
+                response = lte_response
+                fallback_act = 7
+            elseif M.at_error_detail(lte_response) then
+                response = lte_response
+            end
+        end
+        if not response:match("[\r\n]OK") then
+            last_detail = M.at_error_detail(response)
+            error("模组拒绝选网或操作超时" .. (last_detail and ("（" .. last_detail .. "）") or ""))
+        end
         if not d.wait_registered(action == "manual" and plmn or nil) then error("未能完成目标网络注册") end
         d.save_selection(action, plmn)
+        if fallback_act then
+            return {
+                message = "网络注册成功（已回退 4G/LTE 接入），数据连接按当前拨号与漫游设置恢复",
+                fallback_act = fallback_act,
+            }
+        end
         return { message = "网络注册成功，数据连接按当前拨号与漫游设置恢复" }
     end)
     local recovered = false
@@ -531,8 +578,12 @@ function M.select(action, plmn, d)
     local resumed, resume_error = pcall(d.resume)
     if not resumed then return false, { message = "注册任务结束，但恢复拨号失败", detail = tostring(resume_error) } end
     if not ok then
-        return false, { message = tostring(result):gsub("^.-:%d+: ", ""), recovered = recovered,
-            recovery = recovered and "已恢复自动选网" or (action == "scan" and "已恢复原拨号设置" or "请点击恢复自动选网") }
+        return false, {
+            message = tostring(result):gsub("^.-:%d+: ", ""),
+            detail = last_detail,
+            recovered = recovered,
+            recovery = recovered and "已恢复自动选网" or (action == "scan" and "已恢复原拨号设置" or "请点击恢复自动选网"),
+        }
     end
     return true, result
 end
